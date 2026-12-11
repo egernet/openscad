@@ -9,12 +9,14 @@
 #include "glview/Renderer.h"
 #include "utils/degree_trig.h"
 #include "glview/hershey.h"
+#include "glview/GLMatrix.h"
 
 #include <functional>
 #include <memory>
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <algorithm>
 
 #ifdef ENABLE_OPENCSG
 #include <opencsg.h>
@@ -22,63 +24,14 @@
 
 namespace {
 
-void local_gluPerspective(GLdouble fovy, GLdouble aspect, GLdouble zNear, GLdouble zFar)
+// Bridge to the legacy fixed-function matrix stack.
+// TODO(modern-gl): Remove once all renderers take their matrices as shader uniforms.
+void loadLegacyMatrices(const Eigen::Matrix4d& projection, const Eigen::Matrix4d& modelview)
 {
-  GLdouble ymax = zNear * tan_degrees(fovy / 2.0);
-  GLdouble ymin = -ymax;
-  GLdouble xmin = ymin * aspect;
-  GLdouble xmax = ymax * aspect;
-  glFrustum(xmin, xmax, ymin, ymax, zNear, zFar);
-}
-
-void local_gluLookAt(GLdouble eyeX, GLdouble eyeY, GLdouble eyeZ, GLdouble centerX, GLdouble centerY,
-                     GLdouble centerZ, GLdouble upX, GLdouble upY, GLdouble upZ)
-{
-  double fx = centerX - eyeX;
-  double fy = centerY - eyeY;
-  double fz = centerZ - eyeZ;
-  double rlf = 1.0 / std::sqrt(fx * fx + fy * fy + fz * fz);
-  fx *= rlf;
-  fy *= rlf;
-  fz *= rlf;
-
-  double sx = fy * upZ - fz * upY;
-  double sy = fz * upX - fx * upZ;
-  double sz = fx * upY - fy * upX;
-  double rls = 1.0 / std::sqrt(sx * sx + sy * sy + sz * sz);
-  sx *= rls;
-  sy *= rls;
-  sz *= rls;
-
-  double ux = sy * fz - sz * fy;
-  double uy = sz * fx - sx * fz;
-  double uz = sx * fy - sy * fx;
-
-  GLdouble m[16] = {sx, ux, -fx, 0.0, sy, uy, -fy, 0.0, sz, uz, -fz, 0.0, 0.0, 0.0, 0.0, 1.0};
-  glMultMatrixd(m);
-  glTranslated(-eyeX, -eyeY, -eyeZ);
-}
-
-GLint local_gluProject(GLdouble objx, GLdouble objy, GLdouble objz, const GLdouble model[16],
-                       const GLdouble proj[16], const GLint viewport[4], GLdouble *winx, GLdouble *winy,
-                       GLdouble *winz)
-{
-  double in[4] = {objx, objy, objz, 1.0};
-  double out[4];
-  for (int i = 0; i < 4; ++i) {
-    out[i] = in[0] * model[i] + in[1] * model[4 + i] + in[2] * model[8 + i] + in[3] * model[12 + i];
-  }
-  for (int i = 0; i < 4; ++i) {
-    in[i] = out[0] * proj[i] + out[1] * proj[4 + i] + out[2] * proj[8 + i] + out[3] * proj[12 + i];
-  }
-  if (in[3] == 0.0) return GL_FALSE;
-  in[0] /= in[3];
-  in[1] /= in[3];
-  in[2] /= in[3];
-  *winx = viewport[0] + (1.0 + in[0]) * viewport[2] / 2.0;
-  *winy = viewport[1] + (1.0 + in[1]) * viewport[3] / 2.0;
-  *winz = (1.0 + in[2]) / 2.0;
-  return GL_TRUE;
+  glMatrixMode(GL_PROJECTION);
+  glLoadMatrixd(projection.data());
+  glMatrixMode(GL_MODELVIEW);
+  glLoadMatrixd(modelview.data());
 }
 
 }  // namespace
@@ -189,35 +142,36 @@ void GLView::setCamera(const Camera& cam)
 
 void GLView::setupCamera()
 {
-  glMatrixMode(GL_PROJECTION);
-  glLoadIdentity();
-  auto dist = cam.zoomValue();
+  const auto dist = cam.zoomValue();
   switch (this->cam.projection) {
   case Camera::ProjectionType::PERSPECTIVE: {
-    local_gluPerspective(cam.fov, aspectratio, 0.1 * dist, 100 * dist);
+    this->projection_matrix = GLMatrix::perspective(cam.fov, aspectratio, 0.1 * dist, 100 * dist);
     break;
   }
   default:
   case Camera::ProjectionType::ORTHOGONAL: {
     auto height = dist * tan_degrees(cam.fov / 2);
-    glOrtho(-height * aspectratio, height * aspectratio, -height, height, -100 * dist, +100 * dist);
+    this->projection_matrix = GLMatrix::ortho(-height * aspectratio, height * aspectratio, -height,
+                                              height, -100 * dist, +100 * dist);
     break;
   }
   }
-  glMatrixMode(GL_MODELVIEW);
-  glLoadIdentity();
-  local_gluLookAt(0.0, -dist, 0.0,  // eye
-                  0.0, 0.0, 0.0,    // center
-                  0.0, 0.0, 1.0);   // up
+  this->view_matrix = GLMatrix::lookAt({0.0, -dist, 0.0},  // eye
+                                       {0.0, 0.0, 0.0},    // center
+                                       {0.0, 0.0, 1.0}) *  // up
+                      GLMatrix::rotateXYZ(cam.object_rot);
+  // translation be part of modelview matrix!
+  this->modelview_matrix = this->view_matrix * GLMatrix::translate(cam.object_trans);
 
-  glRotated(cam.object_rot.x(), 1.0, 0.0, 0.0);
-  glRotated(cam.object_rot.y(), 0.0, 1.0, 0.0);
-  glRotated(cam.object_rot.z(), 0.0, 0.0, 1.0);
-  glTranslated(cam.object_trans[0], cam.object_trans[1],
-               cam.object_trans[2]);  // translation be part of modelview matrix!
-  glGetDoublev(GL_MODELVIEW_MATRIX, this->modelview);
-  glTranslated(-cam.object_trans[0], -cam.object_trans[1], -cam.object_trans[2]);
-  glGetDoublev(GL_PROJECTION_MATRIX, this->projection);
+  std::copy_n(this->modelview_matrix.data(), 16, this->modelview);
+  std::copy_n(this->projection_matrix.data(), 16, this->projection);
+
+  loadLegacyMatrices(this->projection_matrix, this->view_matrix);
+}
+
+void GLView::loadModelMatrices() const
+{
+  loadLegacyMatrices(this->projection_matrix, this->modelview_matrix);
 }
 
 void GLView::paintGL()
@@ -234,11 +188,7 @@ void GLView::paintGL()
   if (bgcol != bgstopcol) {
     glDisable(GL_DEPTH_TEST);
 
-    glMatrixMode(GL_PROJECTION);
-    glLoadIdentity();
-
-    glMatrixMode(GL_MODELVIEW);
-    glLoadIdentity();
+    loadLegacyMatrices(GLMatrix::identity(), GLMatrix::identity());
 
     // draw screen aligned quad with color gradient
     glBegin(GL_QUADS);
@@ -257,7 +207,7 @@ void GLView::paintGL()
 
   // The crosshair should be fixed at the center of the viewport...
   if (showcrosshairs) GLView::showCrosshairs(crosshaircol);
-  glTranslated(cam.object_trans.x(), cam.object_trans.y(), cam.object_trans.z());
+  loadModelMatrices();
   // ...the axis lines need to follow the object translation.
   if (showaxes) GLView::showAxes(axescolor);
   // mark the scale along the axis lines
@@ -411,21 +361,16 @@ void GLView::showSmallaxes(const Color4f& col)
   glDepthFunc(GL_ALWAYS);
 
   // Set up an orthographic projection of the axis cross in the corner
-  glMatrixMode(GL_PROJECTION);
-  glLoadIdentity();
-  glTranslatef(-0.8f, -0.8f, 0.0f);
-  auto scale = 90.0;
-  glOrtho(-scale * dpi * aspectratio, scale * dpi * aspectratio, -scale * dpi, scale * dpi, -scale * dpi,
-          scale * dpi);
-  local_gluLookAt(0.0, -1.0, 0.0,  // eye
-                  0.0, 0.0, 0.0,   // center
-                  0.0, 0.0, 1.0);  // up
-
-  glMatrixMode(GL_MODELVIEW);
-  glLoadIdentity();
-  glRotated(cam.object_rot.x(), 1.0, 0.0, 0.0);
-  glRotated(cam.object_rot.y(), 0.0, 1.0, 0.0);
-  glRotated(cam.object_rot.z(), 0.0, 0.0, 1.0);
+  const auto scale = 90.0;
+  const Eigen::Matrix4d axes_projection =
+    GLMatrix::translate(-0.8, -0.8, 0.0) *
+    GLMatrix::ortho(-scale * dpi * aspectratio, scale * dpi * aspectratio, -scale * dpi, scale * dpi,
+                    -scale * dpi, scale * dpi) *
+    GLMatrix::lookAt({0.0, -1.0, 0.0},  // eye
+                     {0.0, 0.0, 0.0},   // center
+                     {0.0, 0.0, 1.0});  // up
+  const Eigen::Matrix4d axes_modelview = GLMatrix::rotateXYZ(cam.object_rot);
+  loadLegacyMatrices(axes_projection, axes_modelview);
 
   glLineWidth(dpi);
   glBegin(GL_LINES);
@@ -440,40 +385,24 @@ void GLView::showSmallaxes(const Color4f& col)
   glVertex3d(0, 0, axisLength * dpi);
   glEnd();
 
-  GLdouble mat_model[16];
-  glGetDoublev(GL_MODELVIEW_MATRIX, mat_model);
-
-  GLdouble mat_proj[16];
-  glGetDoublev(GL_PROJECTION_MATRIX, mat_proj);
-
   GLint viewport[4];
   glGetIntegerv(GL_VIEWPORT, viewport);
 
-  GLdouble xlabel_x, xlabel_y, xlabel_z;
-  local_gluProject(labelPosition * dpi, 0, 0, mat_model, mat_proj, viewport, &xlabel_x, &xlabel_y,
-                   &xlabel_z);
-  xlabel_x = std::round(xlabel_x);
-  xlabel_y = std::round(xlabel_y);
+  const auto projectLabel = [&](const Vector3d& pos) {
+    Vector3d win(0, 0, 0);
+    GLMatrix::project(pos, axes_modelview, axes_projection, viewport, win);
+    return Vector3d(std::round(win.x()), std::round(win.y()), win.z());
+  };
+  const Vector3d xlabel = projectLabel({labelPosition * dpi, 0, 0});
+  const Vector3d ylabel = projectLabel({0, labelPosition * dpi, 0});
+  const Vector3d zlabel = projectLabel({0, 0, labelPosition * dpi});
+  const double xlabel_x = xlabel.x(), xlabel_y = xlabel.y();
+  const double ylabel_x = ylabel.x(), ylabel_y = ylabel.y();
+  const double zlabel_x = zlabel.x(), zlabel_y = zlabel.y();
 
-  GLdouble ylabel_x, ylabel_y, ylabel_z;
-  local_gluProject(0, labelPosition * dpi, 0, mat_model, mat_proj, viewport, &ylabel_x, &ylabel_y,
-                   &ylabel_z);
-  ylabel_x = std::round(ylabel_x);
-  ylabel_y = std::round(ylabel_y);
-
-  GLdouble zlabel_x, zlabel_y, zlabel_z;
-  local_gluProject(0, 0, labelPosition * dpi, mat_model, mat_proj, viewport, &zlabel_x, &zlabel_y,
-                   &zlabel_z);
-  zlabel_x = std::round(zlabel_x);
-  zlabel_y = std::round(zlabel_y);
-
-  glMatrixMode(GL_PROJECTION);
-  glLoadIdentity();
-  glTranslated(-1, -1, 0);
-  glScaled(2.0 / viewport[2], 2.0 / viewport[3], 1);
-
-  glMatrixMode(GL_MODELVIEW);
-  glLoadIdentity();
+  loadLegacyMatrices(
+    GLMatrix::translate(-1, -1, 0) * GLMatrix::scale(2.0 / viewport[2], 2.0 / viewport[3], 1),
+    GLMatrix::identity());
 
   glColor3f(col.r(), col.g(), col.b());
 

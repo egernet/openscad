@@ -124,8 +124,7 @@ int MouseSelector::select(const Renderer *renderer, int x, int y)
 
   glViewport(0, 0, width, height);
   this->view->setupCamera();
-  glTranslated(this->view->cam.object_trans.x(), this->view->cam.object_trans.y(),
-               this->view->cam.object_trans.z());
+  this->view->loadModelMatrices();
 
   glDisable(GL_LIGHTING);
   glDepthFunc(GL_LESS);

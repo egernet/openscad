@@ -47,7 +47,10 @@ public:
   virtual void paintGL();
 
   void setCamera(const Camera& cam);
+  // Computes the camera matrices and loads the view matrix (without object translation).
   void setupCamera();
+  // Loads the camera matrices including the object translation (as used for drawing the model).
+  void loadModelMatrices() const;
 
   void setColorScheme(const ColorScheme& cs);
   void setColorScheme(const std::string& cs);
@@ -76,6 +79,11 @@ public:
   bool showedges;
   bool showcrosshairs;
   bool showscale;
+  // Camera matrices, computed by setupCamera().
+  Eigen::Matrix4d projection_matrix = Eigen::Matrix4d::Identity();
+  Eigen::Matrix4d view_matrix = Eigen::Matrix4d::Identity();       // without object translation
+  Eigen::Matrix4d modelview_matrix = Eigen::Matrix4d::Identity();  // with object translation
+  // Column-major copies of modelview_matrix and projection_matrix.
   GLdouble modelview[16];
   GLdouble projection[16];
   std::vector<SelectedObject> selected_obj;

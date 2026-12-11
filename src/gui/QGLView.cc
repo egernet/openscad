@@ -34,6 +34,7 @@
 #include "gui/qtgettext.h"
 #include "gui/Preferences.h"
 #include "glview/Renderer.h"
+#include "glview/GLMatrix.h"
 #include "utils/degree_trig.h"
 #include "utils/scope_guard.hpp"
 #if defined(USE_GLEW) || defined(OPENCSG_GLEW)
@@ -305,12 +306,7 @@ void QGLView::mouseDoubleClickEvent(QMouseEvent *event)
   setupCamera();
 
   int viewport[4];
-  GLdouble modelview[16];
-  GLdouble projection[16];
-
   glGetIntegerv(GL_VIEWPORT, viewport);
-  glGetDoublev(GL_MODELVIEW_MATRIX, modelview);
-  glGetDoublev(GL_PROJECTION_MATRIX, projection);
 
   const double dpi = this->getDPI();
   const double x = event->pos().x() * dpi;
@@ -332,12 +328,9 @@ void QGLView::mouseDoubleClickEvent(QMouseEvent *event)
     return;  // outside object
   }
 
-  GLdouble px, py, pz;
-
-  auto success = gluUnProject(x, y, z, modelview, projection, viewport, &px, &py, &pz);
-
-  if (success == GL_TRUE) {
-    cam.object_trans -= Vector3d(px, py, pz);
+  Vector3d p;
+  if (GLMatrix::unProject(Vector3d(x, y, z), view_matrix, projection_matrix, viewport, p)) {
+    cam.object_trans -= p;
     update();
     emit cameraChanged();
   }
@@ -629,18 +622,16 @@ void QGLView::rotate2(double x, double y, double z)
 std::vector<SelectedObject> QGLView::findObject(int mouse_x, int mouse_y)
 {
   int viewport[4] = {0, 0, 0, 0};
-  double posXF, posYF, posZF;
-  double posXN, posYN, posZN;
   viewport[2] = size().rwidth();
   viewport[3] = size().rheight();
 
   GLdouble winX = mouse_x;
   GLdouble winY = viewport[3] - mouse_y;
 
-  gluUnProject(winX, winY, 1, this->modelview, this->projection, viewport, &posXF, &posYF, &posZF);
-  gluUnProject(winX, winY, -1, this->modelview, this->projection, viewport, &posXN, &posYN, &posZN);
-  Vector3d far_pt(posXF, posYF, posZF);
-  Vector3d near_pt(posXN, posYN, posZN);
+  Vector3d far_pt(0, 0, 0);
+  Vector3d near_pt(0, 0, 0);
+  GLMatrix::unProject(Vector3d(winX, winY, 1), modelview_matrix, projection_matrix, viewport, far_pt);
+  GLMatrix::unProject(Vector3d(winX, winY, -1), modelview_matrix, projection_matrix, viewport, near_pt);
 
   Vector3d testpt(0, 0, 0);
   std::vector<SelectedObject> result;
