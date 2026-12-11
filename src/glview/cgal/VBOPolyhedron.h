@@ -38,6 +38,7 @@
 #include "CGAL/OGL_helper.h"
 #include "glview/ColorMap.h"
 #include "glview/VertexState.h"
+#include "glview/ShaderUtils.h"
 #include "glview/system-gl.h"
 #include "glview/VBOBuilder.h"
 #include "glview/ColorMap.h"
@@ -242,10 +243,7 @@ public:
     }
 
     std::shared_ptr<VertexState> settings = std::make_shared<VertexState>();
-    settings->glBegin().emplace_back([]() {
-      GL_TRACE0("glDisable(GL_LIGHTING)");
-      GL_CHECKD(glDisable(GL_LIGHTING));
-    });
+    settings->glBegin().emplace_back([]() { ShaderUtils::setLighting(false); });
     settings->glBegin().emplace_back([]() {
       GL_TRACE0("glPointSize(10.0f)");
       GL_CHECKD(glPointSize(10.0f));
@@ -272,10 +270,7 @@ public:
     }
 
     settings = std::make_shared<VertexState>();
-    settings->glBegin().emplace_back([]() {
-      GL_TRACE0("glDisable(GL_LIGHTING)");
-      GL_CHECKD(glDisable(GL_LIGHTING));
-    });
+    settings->glBegin().emplace_back([]() { ShaderUtils::setLighting(false); });
     settings->glBegin().emplace_back([]() {
       GL_TRACE0("glLineWidth(5.0f)");
       GL_CHECKD(glLineWidth(5.0f));
@@ -304,10 +299,7 @@ public:
     halffacets_builder.writeSurface();
 
     settings = std::make_shared<VertexState>();
-    settings->glBegin().emplace_back([]() {
-      GL_TRACE0("glEnable(GL_LIGHTING)");
-      GL_CHECKD(glEnable(GL_LIGHTING));
-    });
+    settings->glBegin().emplace_back([]() { ShaderUtils::setLighting(true); });
     settings->glBegin().emplace_back([]() {
       GL_TRACE0("glLineWidth(5.0f)");
       GL_CHECKD(glLineWidth(5.0f));
@@ -340,9 +332,6 @@ public:
     PRINTDB("VBO draw(showedges = %d)", showedges);
     // grab current state to restore after
     GLfloat current_point_size, current_line_width;
-    const GLboolean origVertexArrayState = glIsEnabled(GL_VERTEX_ARRAY);
-    const GLboolean origNormalArrayState = glIsEnabled(GL_NORMAL_ARRAY);
-    const GLboolean origColorArrayState = glIsEnabled(GL_COLOR_ARRAY);
 
     GL_CHECKD(glGetFloatv(GL_POINT_SIZE, &current_point_size));
     GL_CHECKD(glGetFloatv(GL_LINE_WIDTH, &current_line_width));
@@ -362,10 +351,6 @@ public:
     GL_CHECKD(glPointSize(current_point_size));
     GL_TRACE("glLineWidth(%d)", current_line_width);
     GL_CHECKD(glLineWidth(current_line_width));
-
-    if (!origVertexArrayState) glDisableClientState(GL_VERTEX_ARRAY);
-    if (!origNormalArrayState) glDisableClientState(GL_NORMAL_ARRAY);
-    if (!origColorArrayState) glDisableClientState(GL_COLOR_ARRAY);
 
     PRINTD("VBO draw() end");
   }

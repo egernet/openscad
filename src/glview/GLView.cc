@@ -25,8 +25,8 @@
 
 namespace {
 
-// Bridge to the legacy fixed-function matrix stack.
-// TODO(modern-gl): Remove once all renderers take their matrices as shader uniforms.
+// Bridge to the legacy fixed-function matrix stack, only used by OpenCSG's depth pass.
+// TODO(modern-gl): Remove once OpenCSG supports core profiles.
 void loadLegacyMatrices(const Eigen::Matrix4d& projection, const Eigen::Matrix4d& modelview)
 {
   glMatrixMode(GL_PROJECTION);
@@ -174,18 +174,21 @@ void GLView::setupCamera()
 
   std::copy_n(this->modelview_matrix.data(), 16, this->modelview);
   std::copy_n(this->projection_matrix.data(), 16, this->projection);
-
-  loadLegacyMatrices(this->projection_matrix, this->view_matrix);
 }
 
 void GLView::loadModelMatrices() const
 {
-  loadLegacyMatrices(this->projection_matrix, this->modelview_matrix);
+  // OpenCSG.vert uses gl_ModelViewProjectionMatrix, which must be bit-identical to the "mvp"
+  // uniform of our own shaders (GL_EQUAL depth test), so pass the product as the projection.
+  loadLegacyMatrices(this->projection_matrix * this->modelview_matrix, GLMatrix::identity());
+  if (edge_shader) {
+    ShaderUtils::setMatrices(edge_shader->resource.shader_program, this->projection_matrix,
+                             this->modelview_matrix);
+  }
 }
 
 void GLView::paintGL()
 {
-  glDisable(GL_LIGHTING);
   auto bgcol = ColorMap::getColor(*this->colorscheme, RenderColor::BACKGROUND_COLOR);
   auto bgstopcol = ColorMap::getColor(*this->colorscheme, RenderColor::BACKGROUND_STOP_COLOR);
   auto axescolor = ColorMap::getColor(*this->colorscheme, RenderColor::AXES_COLOR);
@@ -219,12 +222,11 @@ void GLView::paintGL()
   // mark the scale along the axis lines
   if (showaxes && showscale) GLView::showScalemarkers(axescolor);
 
-  glEnable(GL_LIGHTING);
+  ShaderUtils::setLighting(true);
   glDepthFunc(GL_LESS);
   glCullFace(GL_BACK);
   glDisable(GL_CULL_FACE);
   glLineWidth(2);
-  glColor3d(1.0, 0.0, 0.0);
 
   if (this->renderer) {
 #if defined(ENABLE_OPENCSG)
@@ -247,7 +249,6 @@ void GLView::paintGL()
   for (const SelectedObject& obj : this->shown_obj) {
     showObject(obj, eyedir, Color4f(0.0f, 1.0f, 0.0f, 1.0f));
   }
-  glDisable(GL_LIGHTING);
   if (showaxes) GLView::showSmallaxes(axescolor);
 
   // Workaround for inconsistent QT behavior related to handling custom OpenGL widgets that
@@ -330,25 +331,7 @@ void GLView::initializeGL()
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-  GLfloat light_diffuse[] = {1.0, 1.0, 1.0, 1.0};
-  GLfloat light_position0[] = {-1.0, +1.0, +1.0, 0.0};
-  GLfloat light_position1[] = {+1.0, -1.0, -1.0, 0.0};
-
-  glMatrixMode(GL_MODELVIEW);
-  glLoadIdentity();
-  glLightfv(GL_LIGHT0, GL_DIFFUSE, light_diffuse);
-  glLightfv(GL_LIGHT0, GL_POSITION, light_position0);
-  glEnable(GL_LIGHT0);
-  glLightfv(GL_LIGHT1, GL_DIFFUSE, light_diffuse);
-  glLightfv(GL_LIGHT1, GL_POSITION, light_position1);
-  glEnable(GL_LIGHT1);
-  glEnable(GL_LIGHTING);
-  glEnable(GL_NORMALIZE);
-
-  glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE);
-  // The following line is reported to fix issue #71
-  glMateriali(GL_FRONT_AND_BACK, GL_SHININESS, 64);
-  glEnable(GL_COLOR_MATERIAL);
+  // Lighting is done in the shaders, see ShaderUtils::setLighting()
 #ifdef ENABLE_OPENCSG
   enable_opencsg_shaders();
 #endif

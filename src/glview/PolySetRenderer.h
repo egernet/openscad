@@ -45,7 +45,7 @@ private:
 
   void drawPolySets(const std::vector<VertexStateContainer>& containers, bool showedges,
                     const ShaderUtils::ShaderInfo *shaderinfo) const;
-  void drawPolygons() const;
+  void drawPolygons(const ShaderUtils::ShaderInfo *shaderinfo) const;
 
   std::vector<std::shared_ptr<const class PolySet>> polysets_;
   std::vector<std::pair<std::shared_ptr<const Polygon2d>, std::shared_ptr<const PolySet>>> polygons_;

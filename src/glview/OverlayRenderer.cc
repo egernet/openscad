@@ -64,11 +64,6 @@ bool OverlayRenderer::initialize()
   vertex_shader_ = resource.vertex_shader;
   fragment_shader_ = resource.fragment_shader;
 
-  // Some compatibility-profile drivers only draw if generic attribute 0 is enabled,
-  // so make sure position is bound there.
-  glBindAttribLocation(program_, 0, "position");
-  GL_CHECKD(glLinkProgram(program_));
-
   uniforms_.projection = glGetUniformLocation(program_, "projection");
   uniforms_.modelview = glGetUniformLocation(program_, "modelview");
   uniforms_.lighting = glGetUniformLocation(program_, "lighting");

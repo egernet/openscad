@@ -1,4 +1,5 @@
 #include "glview/VBOBuilder.h"
+#include "glview/ShaderUtils.h"
 
 #include <cmath>
 #include <unordered_map>
@@ -241,71 +242,41 @@ void VBOBuilder::addAttributePointers(size_t start_offset)
   size_t offset = start_offset + vertex_data->interleavedOffset(vertex_data->positionIndex());
   // Note: Some code, like OpenCSGRenderer::createVBOPrimitive() relies on this order of
   // glBegin/glEnd functions for unlit/uncolored vertex rendering.
-  vertex_state->glBegin().emplace_back([]() {
-    GL_TRACE0("glEnableClientState(GL_VERTEX_ARRAY)");
-    GL_CHECKD(glEnableClientState(GL_VERTEX_ARRAY));
-  });
-  vertex_state->glBegin().emplace_back(
-    [count, type, stride, offset, vs_ptr = std::weak_ptr<VertexState>(vertex_state)]() {
-      auto vs = vs_ptr.lock();
-      if (vs) {
-        // NOLINTBEGIN(performance-no-int-to-ptr)
-        GL_TRACE("glVertexPointer(%d, %d, %d, %p)",
-                 count % type % stride % (GLvoid *)(vs->drawOffset() + offset));
-        GL_CHECKD(glVertexPointer(count, type, stride, (GLvoid *)(vs->drawOffset() + offset)));
-        // NOLINTEND(performance-no-int-to-ptr)
-      }
+  const auto add_pointer = [&vertex_state](GLuint location, GLint count, GLenum type, GLsizei stride,
+                                           size_t offset) {
+    vertex_state->glBegin().emplace_back([location]() {
+      GL_TRACE("glEnableVertexAttribArray(%d)", location);
+      GL_CHECKD(glEnableVertexAttribArray(location));
     });
-  vertex_state->glEnd().emplace_back([]() {
-    GL_TRACE0("glDisableClientState(GL_VERTEX_ARRAY)");
-    GL_CHECKD(glDisableClientState(GL_VERTEX_ARRAY));
-  });
+    vertex_state->glBegin().emplace_back(
+      [location, count, type, stride, offset, vs_ptr = std::weak_ptr<VertexState>(vertex_state)]() {
+        auto vs = vs_ptr.lock();
+        if (vs) {
+          // NOLINTBEGIN(performance-no-int-to-ptr)
+          GL_TRACE("glVertexAttribPointer(%d, %d, %d, GL_FALSE, %d, %p)",
+                   location % count % type % stride % (GLvoid *)(vs->drawOffset() + offset));
+          GL_CHECKD(glVertexAttribPointer(location, count, type, GL_FALSE, stride,
+                                          (GLvoid *)(vs->drawOffset() + offset)));
+          // NOLINTEND(performance-no-int-to-ptr)
+        }
+      });
+    vertex_state->glEnd().emplace_back([location]() {
+      GL_TRACE("glDisableVertexAttribArray(%d)", location);
+      GL_CHECKD(glDisableVertexAttribArray(location));
+    });
+  };
+
+  add_pointer(ShaderUtils::ATTRIB_POSITION, count, type, stride, offset);
 
   if (vertex_data->hasNormalData()) {
-    type = vertex_data->normalData()->glType();
-    size_t offset = start_offset + vertex_data->interleavedOffset(vertex_data->normalIndex());
-    vertex_state->glBegin().emplace_back([]() {
-      GL_TRACE0("glEnableClientState(GL_NORMAL_ARRAY)");
-      GL_CHECKD(glEnableClientState(GL_NORMAL_ARRAY));
-    });
-    vertex_state->glBegin().emplace_back(
-      [type, stride, offset, vs_ptr = std::weak_ptr<VertexState>(vertex_state)]() {
-        auto vs = vs_ptr.lock();
-        if (vs) {
-          // NOLINTBEGIN(performance-no-int-to-ptr)
-          GL_TRACE("glNormalPointer(%d, %d, %p)", type % stride % (GLvoid *)(vs->drawOffset() + offset));
-          GL_CHECKD(glNormalPointer(type, stride, (GLvoid *)(vs->drawOffset() + offset)));
-          // NOLINTEND(performance-no-int-to-ptr)
-        }
-      });
-    vertex_state->glEnd().emplace_back([]() {
-      GL_TRACE0("glDisableClientState(GL_NORMAL_ARRAY)");
-      GL_CHECKD(glDisableClientState(GL_NORMAL_ARRAY));
-    });
+    add_pointer(ShaderUtils::ATTRIB_NORMAL, vertex_data->normalData()->count(),
+                vertex_data->normalData()->glType(), stride,
+                start_offset + vertex_data->interleavedOffset(vertex_data->normalIndex()));
   }
   if (vertex_data->hasColorData()) {
-    count = vertex_data->colorData()->count();
-    type = vertex_data->colorData()->glType();
-    size_t offset = start_offset + vertex_data->interleavedOffset(vertex_data->colorIndex());
-    vertex_state->glBegin().emplace_back([]() {
-      GL_TRACE0("glEnableClientState(GL_COLOR_ARRAY)");
-      GL_CHECKD(glEnableClientState(GL_COLOR_ARRAY));
-    });
-    vertex_state->glBegin().emplace_back(
-      [count, type, stride, offset, vs_ptr = std::weak_ptr<VertexState>(vertex_state)]() {
-        auto vs = vs_ptr.lock();
-        if (vs) {
-          // NOLINTBEGIN(performance-no-int-to-ptr)
-          GL_TRACE("glColorPointer(%d, %d, %d, %p)",
-                   count % type % stride % (GLvoid *)(vs->drawOffset() + offset));
-          GL_CHECKD(glColorPointer(count, type, stride, (GLvoid *)(vs->drawOffset() + offset)));
-          // NOLINTEND(performance-no-int-to-ptr)
-        }
-      });
-    vertex_state->glEnd().emplace_back([]() {
-      GL_TRACE0("glDisableClientState(GL_COLOR_ARRAY)");
-      GL_CHECKD(glDisableClientState(GL_COLOR_ARRAY));
-    });
+    add_pointer(ShaderUtils::ATTRIB_COLOR, vertex_data->colorData()->count(),
+                vertex_data->colorData()->glType(), stride,
+                start_offset + vertex_data->interleavedOffset(vertex_data->colorIndex()));
   }
 }
 

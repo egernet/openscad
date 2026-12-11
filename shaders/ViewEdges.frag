@@ -2,7 +2,7 @@
 
 uniform bool show_edges;
 
-varying vec4 color;
+varying vec4 vColor;
 varying vec3 vBC;
 varying float shading;
 
@@ -21,9 +21,9 @@ float edgeFactor() {
 }
 
 void main(void) {
-  vec4 color_shaded = vec4(color.rgb * shading, color.a);
+  vec4 color_shaded = vec4(vColor.rgb * shading, vColor.a);
   if (show_edges) {
-    vec4 color_edge = vec4((color.rgb + vec3(1))/2, 1.0);
+    vec4 color_edge = vec4((vColor.rgb + vec3(1))/2, 1.0);
     gl_FragColor = mix(color_edge, color_shaded, edgeFactor());
   } else {
     gl_FragColor = color_shaded;

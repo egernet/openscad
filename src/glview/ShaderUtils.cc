@@ -59,6 +59,10 @@ ShaderResource compileShaderProgram(const std::string& vs_str, const std::string
   auto shader_prog = glCreateProgram();
   glAttachShader(shader_prog, vertex_shader);
   glAttachShader(shader_prog, fragment_shader);
+  glBindAttribLocation(shader_prog, ATTRIB_POSITION, "position");
+  glBindAttribLocation(shader_prog, ATTRIB_NORMAL, "normal");
+  glBindAttribLocation(shader_prog, ATTRIB_COLOR, "color");
+  glBindAttribLocation(shader_prog, ATTRIB_BARYCENTRIC, "barycentric");
   GL_CHECKD(glLinkProgram(shader_prog));
 
   GLint status;
@@ -88,6 +92,61 @@ ShaderResource compileShaderProgram(const std::string& vs_str, const std::string
     .vertex_shader = vertex_shader,
     .fragment_shader = fragment_shader,
   };
+}
+
+namespace {
+
+bool lighting_enabled = true;
+
+void applyLighting(GLuint program)
+{
+  if (!program) return;
+  const GLint location = glGetUniformLocation(program, "lighting");
+  if (location >= 0) glUniform1i(location, lighting_enabled ? 1 : 0);
+}
+
+}  // namespace
+
+void setMatrices(GLuint program, const Eigen::Matrix4d& projection, const Eigen::Matrix4d& modelview)
+{
+  if (!program) return;
+  const Eigen::Matrix4f mvp = (projection * modelview).cast<float>();
+  const Eigen::Matrix4f mv = modelview.cast<float>();
+  GLint current = 0;
+  glGetIntegerv(GL_CURRENT_PROGRAM, &current);
+  glUseProgram(program);
+  if (const GLint location = glGetUniformLocation(program, "mvp"); location >= 0) {
+    glUniformMatrix4fv(location, 1, GL_FALSE, mvp.data());
+  }
+  if (const GLint location = glGetUniformLocation(program, "modelview"); location >= 0) {
+    glUniformMatrix4fv(location, 1, GL_FALSE, mv.data());
+  }
+  glUseProgram(current);
+}
+
+void setLighting(bool enabled)
+{
+  lighting_enabled = enabled;
+  GLint current = 0;
+  glGetIntegerv(GL_CURRENT_PROGRAM, &current);
+  applyLighting(current);
+}
+
+bool lightingEnabled()
+{
+  return lighting_enabled;
+}
+
+void useProgram(const ShaderInfo& shaderinfo, bool showedges)
+{
+  const GLuint program = shaderinfo.resource.shader_program;
+  GL_CHECKD(glUseProgram(program));
+  applyLighting(program);
+  if (const auto it = shaderinfo.uniforms.find("show_edges"); it != shaderinfo.uniforms.end()) {
+    glUniform1i(it->second, showedges ? 1 : 0);
+  }
+  // Used when a vertex state has no normals (the legacy pipeline's default normal)
+  glVertexAttrib3f(ATTRIB_NORMAL, 0.0f, 0.0f, 1.0f);
 }
 
 }  // namespace ShaderUtils

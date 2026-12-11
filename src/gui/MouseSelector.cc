@@ -125,8 +125,9 @@ int MouseSelector::select(const Renderer *renderer, int x, int y)
   glViewport(0, 0, width, height);
   this->view->setupCamera();
   this->view->loadModelMatrices();
+  ShaderUtils::setMatrices(this->shaderinfo.resource.shader_program, this->view->projection_matrix,
+                           this->view->modelview_matrix);
 
-  glDisable(GL_LIGHTING);
   glDepthFunc(GL_LESS);
   glCullFace(GL_BACK);
   glDisable(GL_CULL_FACE);

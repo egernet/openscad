@@ -179,10 +179,7 @@ void CGALRenderer::createPolygonSurfaceStates()
   vbo_builder.allocateBuffers(num_vertices);
 
   std::shared_ptr<VertexState> init_state = std::make_shared<VertexState>();
-  init_state->glBegin().emplace_back([]() {
-    GL_TRACE0("glDisable(GL_LIGHTING)");
-    GL_CHECKD(glDisable(GL_LIGHTING));
-  });
+  init_state->glBegin().emplace_back([]() { ShaderUtils::setLighting(false); });
   vertex_state_container.states().emplace_back(std::move(init_state));
 
   for (const auto& [polygon, polyset] : this->polygons_) {
@@ -256,14 +253,13 @@ void CGALRenderer::prepare(const ShaderUtils::ShaderInfo * /*shaderinfo*/)
   PRINTD("prepare() end");
 }
 
-void CGALRenderer::draw(bool showedges, const ShaderUtils::ShaderInfo * /*shaderinfo*/) const
+void CGALRenderer::draw(bool showedges, const ShaderUtils::ShaderInfo *shaderinfo) const
 {
   PRINTD("draw()");
+  // CGAL edges are separate line geometry, so the shader's barycentric edges are not used
+  if (shaderinfo) ShaderUtils::useProgram(*shaderinfo, false);
   // grab current state to restore after
   GLfloat current_point_size, current_line_width;
-  const GLboolean origVertexArrayState = glIsEnabled(GL_VERTEX_ARRAY);
-  const GLboolean origNormalArrayState = glIsEnabled(GL_NORMAL_ARRAY);
-  const GLboolean origColorArrayState = glIsEnabled(GL_COLOR_ARRAY);
 
   GL_CHECKD(glGetFloatv(GL_POINT_SIZE, &current_point_size));
   GL_CHECKD(glGetFloatv(GL_LINE_WIDTH, &current_line_width));
@@ -280,15 +276,12 @@ void CGALRenderer::draw(bool showedges, const ShaderUtils::ShaderInfo * /*shader
   GL_TRACE("glLineWidth(%d)", current_line_width);
   GL_CHECKD(glLineWidth(current_line_width));
 
-  if (!origVertexArrayState) glDisableClientState(GL_VERTEX_ARRAY);
-  if (!origNormalArrayState) glDisableClientState(GL_NORMAL_ARRAY);
-  if (!origColorArrayState) glDisableClientState(GL_COLOR_ARRAY);
-
 #ifdef ENABLE_CGAL
   for (const auto& p : this->getPolyhedrons()) {
     p->draw(showedges);
   }
 #endif
+  if (shaderinfo) glUseProgram(0);
 
   PRINTD("draw() end");
 }

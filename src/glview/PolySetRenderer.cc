@@ -224,10 +224,7 @@ void PolySetRenderer::createPolygonSurfaceStates()
   vbo_builder.allocateBuffers(num_vertices);
 
   std::shared_ptr<VertexState> init_state = std::make_shared<VertexState>();
-  init_state->glBegin().emplace_back([]() {
-    GL_TRACE0("glDisable(GL_LIGHTING)");
-    GL_CHECKD(glDisable(GL_LIGHTING));
-  });
+  init_state->glBegin().emplace_back([]() { ShaderUtils::setLighting(false); });
   vertex_state_container.states().emplace_back(std::move(init_state));
 
   for (const auto& [polygon, polyset] : this->polygons_) {
@@ -313,7 +310,7 @@ void PolySetRenderer::draw(bool showedges, const ShaderUtils::ShaderInfo *shader
 void PolySetRenderer::drawOpaque(bool showedges, const ShaderUtils::ShaderInfo *shaderinfo) const
 {
   drawPolySets(polyset_vertex_state_containers_, showedges, shaderinfo);
-  drawPolygons();
+  drawPolygons(shaderinfo);
 }
 
 void PolySetRenderer::drawTransparent(bool showedges, const ShaderUtils::ShaderInfo *shaderinfo) const
@@ -342,18 +339,12 @@ void PolySetRenderer::drawTransparent(bool showedges, const ShaderUtils::ShaderI
 void PolySetRenderer::drawPolySets(const std::vector<VertexStateContainer>& containers, bool showedges,
                                    const ShaderUtils::ShaderInfo *shaderinfo) const
 {
-  // Only use shader if select rendering or showedges
-  const bool enable_shader =
-    shaderinfo && ((shaderinfo->type == ShaderUtils::ShaderType::EDGE_RENDERING && showedges) ||
-                   shaderinfo->type == ShaderUtils::ShaderType::SELECT_RENDERING);
-  if (enable_shader) {
-    GL_TRACE("glUseProgram(%d)", shaderinfo->resource.shader_program);
-    GL_CHECKD(glUseProgram(shaderinfo->resource.shader_program));
-    if (shaderinfo->type == ShaderUtils::ShaderType::EDGE_RENDERING) {
-      GL_TRACE("glUniform1i(%d, %d)", shaderinfo->uniforms.at("show_edges") % showedges);
-      GL_CHECKD(glUniform1i(shaderinfo->uniforms.at("show_edges"), showedges));
+  if (shaderinfo) {
+    ShaderUtils::useProgram(*shaderinfo, showedges);
+    // The barycentric attribute is only set up for edge rendering
+    if (showedges || shaderinfo->type == ShaderUtils::ShaderType::SELECT_RENDERING) {
+      VBOUtils::shader_attribs_enable(*shaderinfo);
     }
-    VBOUtils::shader_attribs_enable(*shaderinfo);
   }
 
   for (const auto& container : containers) {
@@ -365,19 +356,22 @@ void PolySetRenderer::drawPolySets(const std::vector<VertexStateContainer>& cont
     }
   }
 
-  if (enable_shader) {
-    VBOUtils::shader_attribs_disable(*shaderinfo);
+  if (shaderinfo) {
+    if (showedges || shaderinfo->type == ShaderUtils::ShaderType::SELECT_RENDERING) {
+      VBOUtils::shader_attribs_disable(*shaderinfo);
+    }
     glUseProgram(0);
   }
 }
 
-void PolySetRenderer::drawPolygons() const
+void PolySetRenderer::drawPolygons(const ShaderUtils::ShaderInfo *shaderinfo) const
 {
+  if (polygon_vertex_state_containers_.empty()) return;
+  // 2D polygons are drawn without edges
+  if (shaderinfo) ShaderUtils::useProgram(*shaderinfo, false);
+
   // grab current state to restore after
   GLfloat current_point_size, current_line_width;
-  const GLboolean origVBOBuilderState = glIsEnabled(GL_VERTEX_ARRAY);
-  const GLboolean origNormalArrayState = glIsEnabled(GL_NORMAL_ARRAY);
-  const GLboolean origColorArrayState = glIsEnabled(GL_COLOR_ARRAY);
 
   GL_CHECKD(glGetFloatv(GL_POINT_SIZE, &current_point_size));
   GL_CHECKD(glGetFloatv(GL_LINE_WIDTH, &current_line_width));
@@ -394,9 +388,7 @@ void PolySetRenderer::drawPolygons() const
   GL_TRACE("glLineWidth(%d)", current_line_width);
   GL_CHECKD(glLineWidth(current_line_width));
 
-  if (!origVBOBuilderState) glDisableClientState(GL_VERTEX_ARRAY);
-  if (!origNormalArrayState) glDisableClientState(GL_NORMAL_ARRAY);
-  if (!origColorArrayState) glDisableClientState(GL_COLOR_ARRAY);
+  if (shaderinfo) glUseProgram(0);
 }
 
 BoundingBox PolySetRenderer::getBoundingBox() const
