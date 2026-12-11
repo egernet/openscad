@@ -1311,6 +1311,7 @@ else()
     src/glview/VertexState.cc
     src/glview/VBORenderer.cc
     src/glview/GLView.cc
+    src/glview/OverlayRenderer.cc
     src/glview/hershey.cc
     src/glview/OffscreenView.cc
     src/glview/PolySetRenderer.cc
