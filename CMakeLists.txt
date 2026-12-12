@@ -51,6 +51,7 @@ option(ENABLE_EGL "Enable EGL support if available" ON)
 option(ENABLE_GLX "Enable GLX support if available" ON)
 option(ENABLE_OSMESA "Enable OSMesa support if available" OFF)
 option(NULLGL "Build without OpenGL, (implies HEADLESS=ON) " OFF)
+option(ENABLE_GL_CORE_PROFILE "Experimental: Use an OpenGL 3.2 core profile context. OpenCSG preview is unavailable." OFF)
 
 set(DEFAULT_OFFSCREEN_CONTEXT "" CACHE STRING "Default offscreen OpenGL context provider (cgl, osmesa, egl, glx, wgl-old, nullgl)")
 # For now, we'll default to whatever OpenCSG uses (>=1.6 -> GLAD, <1.6 -> GLEW)
@@ -780,6 +781,10 @@ endif()
 
 # Automatically add the current source and build directories to the include path.
 set(CMAKE_INCLUDE_CURRENT_DIR ON) # (does not propagate down to subdirectories)
+
+if(ENABLE_GL_CORE_PROFILE)
+  target_compile_definitions(OpenSCADLibInternal PUBLIC ENABLE_GL_CORE_PROFILE)
+endif()
 
 if(USE_GLAD)
   target_compile_definitions(OpenSCADLibInternal PUBLIC USE_GLAD)

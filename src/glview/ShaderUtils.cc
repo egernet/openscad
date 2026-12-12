@@ -23,9 +23,41 @@ std::string loadShaderSource(const std::string& name)
   return buffer.str();
 }
 
-ShaderResource compileShaderProgram(const std::string& vs_str, const std::string& fs_str)
+namespace {
+
+// Our shaders are written in GLSL 1.20, which compatibility contexts (e.g. the OpenGL 2.1 context
+// on macOS) accept, but core profile contexts don't. In core profiles, replace the version
+// directive with GLSL 1.50 and map the removed keywords and built-ins to their replacements.
+std::string adaptShaderSource(const std::string& source, GLenum stage)
+{
+  if (!gl_is_core_profile()) return source;
+  const std::string directive = "#version 120";
+  if (source.compare(0, directive.size(), directive) != 0) return source;
+
+  std::string header = "#version 150\n";
+  if (stage == GL_VERTEX_SHADER) {
+    header +=
+      "#define attribute in\n"
+      "#define varying out\n";
+  } else {
+    header +=
+      "#define varying in\n"
+      "out vec4 openscad_FragColor;\n"
+      "#define gl_FragColor openscad_FragColor\n";
+  }
+  // Keep the line numbers in compiler messages matching the source file.
+  header += "#line 2\n";
+  const auto eol = source.find('\n');
+  return header + (eol == std::string::npos ? "" : source.substr(eol + 1));
+}
+
+}  // namespace
+
+ShaderResource compileShaderProgram(const std::string& vs_input, const std::string& fs_input)
 {
   int shaderstatus;
+  const std::string vs_str = adaptShaderSource(vs_input, GL_VERTEX_SHADER);
+  const std::string fs_str = adaptShaderSource(fs_input, GL_FRAGMENT_SHADER);
   const char *vs_source = vs_str.c_str();
   const char *fs_source = fs_str.c_str();
   // Compile the shaders

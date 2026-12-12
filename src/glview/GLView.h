@@ -97,6 +97,9 @@ public:
 #ifdef ENABLE_OPENCSG
   bool is_opencsg_capable;
   bool has_shaders;
+  // OpenGL 3.2+ core profile context: no fixed-function pipeline, a vertex array object is required
+  bool core_profile = false;
+  GLuint vertex_array = 0;
   void enable_opencsg_shaders();
   virtual void display_opencsg_warning() = 0;
   int opencsg_id;

@@ -87,6 +87,10 @@ void GLView::setupShader()
 
 void GLView::teardownShader()
 {
+  if (vertex_array) {
+    glDeleteVertexArrays(1, &vertex_array);
+    vertex_array = 0;
+  }
   if (overlay) {
     overlay->release();
     overlay.reset();
@@ -180,7 +184,9 @@ void GLView::loadModelMatrices() const
 {
   // OpenCSG.vert uses gl_ModelViewProjectionMatrix, which must be bit-identical to the "mvp"
   // uniform of our own shaders (GL_EQUAL depth test), so pass the product as the projection.
-  loadLegacyMatrices(this->projection_matrix * this->modelview_matrix, GLMatrix::identity());
+  if (!core_profile) {
+    loadLegacyMatrices(this->projection_matrix * this->modelview_matrix, GLMatrix::identity());
+  }
   if (edge_shader) {
     ShaderUtils::setMatrices(edge_shader->resource.shader_program, this->projection_matrix,
                              this->modelview_matrix);
@@ -193,6 +199,10 @@ void GLView::paintGL()
   auto bgstopcol = ColorMap::getColor(*this->colorscheme, RenderColor::BACKGROUND_STOP_COLOR);
   auto axescolor = ColorMap::getColor(*this->colorscheme, RenderColor::AXES_COLOR);
   auto crosshaircol = ColorMap::getColor(*this->colorscheme, RenderColor::CROSSHAIR_COLOR);
+
+  // Core profiles require a bound vertex array object. Rebind it every frame, as the
+  // toolkit may use the context in between.
+  if (vertex_array) glBindVertexArray(vertex_array);
 
   glClearColor(bgcol.r(), bgcol.g(), bgcol.b(), 1.0);
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
@@ -293,7 +303,17 @@ void GLView::enable_opencsg_shaders()
 #ifdef USE_GLAD
   const bool hasOpenGL2_0 = GLAD_GL_VERSION_2_0;
 #endif
-  if (hasOpenGL2_0) {
+  if (core_profile) {
+    // OpenCSG's depth pass uses the fixed-function pipeline, which core profiles lack.
+    // TODO(modern-gl): Port OpenCSG, and remove this.
+    static bool warned = false;
+    if (!warned) {
+      warned = true;
+      LOG(message_group::UI_Warning,
+          "OpenCSG preview is not available in an OpenGL core profile context; using Thrown Together "
+          "preview instead.");
+    }
+  } else if (hasOpenGL2_0) {
     this->is_opencsg_capable = true;
     this->has_shaders = true;
   } else {
@@ -324,6 +344,14 @@ void GLView::initializeGL()
    glDebugMessageCallback( MessageCallback, 0 );
    //*/
 #endif
+
+  core_profile = gl_is_core_profile();
+  if (core_profile && !vertex_array) {
+    // All attribute state lives in this single vertex array object; the renderers set up their
+    // attribute pointers per draw call, as they did with client-side arrays.
+    glGenVertexArrays(1, &vertex_array);
+    glBindVertexArray(vertex_array);
+  }
 
   glEnable(GL_DEPTH_TEST);
   glDepthRange(-far_far_away, +far_far_away);

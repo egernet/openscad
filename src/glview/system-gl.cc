@@ -53,6 +53,15 @@ static double gl_version()
   return d;
 }
 
+bool gl_is_core_profile()
+{
+  // GL_CONTEXT_PROFILE_MASK is only valid in 3.2+ contexts; querying it earlier is an error.
+  if (gl_version() < 3.2) return false;
+  GLint mask = 0;
+  glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &mask);
+  return (mask & GL_CONTEXT_CORE_PROFILE_BIT) != 0;
+}
+
 std::string gl_extensions_dump()
 {
   std::string tmp;

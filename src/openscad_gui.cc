@@ -123,7 +123,17 @@ void configureOpenGLContext()
   // space, so a delete always reaches the buffer it was meant for.
   QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
 
-#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+#ifdef ENABLE_GL_CORE_PROFILE
+  // The shared global context must have the same profile as the widgets' contexts,
+  // otherwise they can't share with it (and on macOS fall back to unshared contexts).
+  auto format = QSurfaceFormat::defaultFormat();
+  format.setRenderableType(QSurfaceFormat::OpenGL);
+  format.setVersion(3, 2);
+  format.setProfile(QSurfaceFormat::CoreProfile);
+  if (format.depthBufferSize() < 24) format.setDepthBufferSize(24);
+  if (format.stencilBufferSize() < 8) format.setStencilBufferSize(8);
+  QSurfaceFormat::setDefaultFormat(format);
+#elif defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
   // OpenSCAD still relies on legacy OpenGL compatibility features and GLSL 1.20
   // shaders, so a GLES context is not currently usable. On Wayland/EGL setups Qt
   // can otherwise pick OpenGL ES by default.

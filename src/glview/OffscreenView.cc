@@ -48,8 +48,14 @@ OffscreenView::OffscreenView(uint32_t width, uint32_t height)
   OffscreenContextFactory::ContextAttributes attrib = {
     .width = width,
     .height = height,
+#ifdef ENABLE_GL_CORE_PROFILE
+    .majorGLVersion = 3,
+    .minorGLVersion = 2,
+    .compatibilityProfile = false,
+#else
     .majorGLVersion = 2,
     .minorGLVersion = 0,
+#endif
   };
   const char *env_provider = getenv("OPENSCAD_OFFSCREEN_CONTEXT");
   auto provider = env_provider ? env_provider : OffscreenContextFactory::defaultProvider();

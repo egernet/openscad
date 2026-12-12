@@ -80,7 +80,12 @@ QSurfaceFormat compatibleWidgetFormat()
 {
   auto format = QSurfaceFormat::defaultFormat();
   format.setRenderableType(QSurfaceFormat::OpenGL);
+#ifdef ENABLE_GL_CORE_PROFILE
+  format.setVersion(3, 2);
+  format.setProfile(QSurfaceFormat::CoreProfile);
+#else
   format.setProfile(QSurfaceFormat::CompatibilityProfile);
+#endif
   if (format.depthBufferSize() < 24) format.setDepthBufferSize(24);
   if (format.stencilBufferSize() < 8) format.setStencilBufferSize(8);
   return format;
