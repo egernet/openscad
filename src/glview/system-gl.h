@@ -14,15 +14,12 @@
 #include "glad/gl.h"
 #endif
 
-#ifdef __APPLE__
-#include <OpenGL/glu.h>  // IWYU pragma: export
-#else
-#include <GL/glu.h>
-#endif
-
 #include <string>
 #include "core/AST.h"
 #include "utils/printutils.h"
+
+// Replacement for gluErrorString()
+const char *glErrorString(GLenum err);
 
 namespace {
 
@@ -33,7 +30,7 @@ namespace {
     LOG(message_group::Error, Location::NONE, "",
         "OpenGL error: %1$s (0x%2$04x) in %3$s:%4$d\n"
         "              %5$s\n",
-        gluErrorString(err), err, file, line, stmt);
+        glErrorString(err), err, file, line, stmt);
     return false;
   }
   return true;
@@ -46,7 +43,7 @@ namespace {
     PRINTDB(
       "OpenGL error: %s (0x%04x) in %s:%d\n"
       "              %s\n",
-      gluErrorString(err) % err % file % line % stmt);
+      glErrorString(err) % err % file % line % stmt);
     return false;
   }
   return true;

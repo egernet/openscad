@@ -42,22 +42,6 @@
 #define CGAL_NEF3_OGL_UNMARKED_BACK_FACET_COLOR 249,115,144
 */
 
-#ifdef _WIN32
-#include <windows.h> // For the CALLBACK macro
-#define CGAL_GLU_TESS_CALLBACK CALLBACK
-#else
-#define CGAL_GLU_TESS_CALLBACK 
-#endif
-
-#ifdef __APPLE__
-#  include <AvailabilityMacros.h>
-#endif
-
-#if defined __APPLE__ && !defined MAC_OS_X_VERSION_10_5
-    #define CGAL_GLU_TESS_DOTS ...
-#else
-    #define CGAL_GLU_TESS_DOTS
-#endif
 
 
 namespace CGAL {
@@ -229,44 +213,6 @@ namespace OGL {
 // OGL Drawable Polyhedron:
 // ----------------------------------------------------------------------------
 
-  inline void CGAL_GLU_TESS_CALLBACK beginCallback(GLenum which)
-  { glBegin(which); }
-
-  inline void CGAL_GLU_TESS_CALLBACK endCallback(void)
-  { glEnd(); }
-
-  inline void CGAL_GLU_TESS_CALLBACK errorCallback(GLenum errorCode)
-  { const GLubyte *estring;
-    estring = gluErrorString(errorCode);
-    fprintf(stderr, "Tessellation Error: %s\n", estring);
-    std::exit (0);
-  }
-
-  inline void CGAL_GLU_TESS_CALLBACK vertexCallback(GLvoid* vertex,
-			                            GLvoid* user)
-  { GLdouble* pc(static_cast<GLdouble*>(vertex));
-    GLdouble* pu(static_cast<GLdouble*>(user));
-    //    CGAL_NEF_TRACEN("vertexCallback coord  "<<pc[0]<<","<<pc[1]<<","<<pc[2]);
-    //    CGAL_NEF_TRACEN("vertexCallback normal "<<pu[0]<<","<<pu[1]<<","<<pu[2]);
-    glNormal3dv(pu);
-    glVertex3dv(pc); 
-  }
-
-  inline void CGAL_GLU_TESS_CALLBACK combineCallback(GLdouble coords[3], GLvoid *[4], GLfloat [4], GLvoid **dataOut)
-  { static std::list<GLdouble*> pcache;
-    if (dataOut) {
-      GLdouble *n = new GLdouble[3];
-      n[0] = coords[0];
-      n[1] = coords[1];
-      n[2] = coords[2];
-      pcache.push_back(n);
-      *dataOut = n;
-    } else {
-      for (std::list<GLdouble*>::const_iterator i = pcache.begin(); i != pcache.end(); i++)
-        delete[] *i;
-      pcache.clear();
-    }
-  }
 
 
  enum { SNC_AXES};

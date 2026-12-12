@@ -318,7 +318,7 @@ void QGLView::mouseDoubleClickEvent(QMouseEvent *event)
   if (const auto glError = glGetError(); glError != GL_NO_ERROR) {
     if (statusLabel) {
       auto status = QString("Center View: OpenGL Error reading Pixel: %s")
-                      .arg(QString::fromLocal8Bit((const char *)gluErrorString(glError)));
+                      .arg(QString::fromLocal8Bit(glErrorString(glError)));
       statusLabel->setText(status);
     }
     return;

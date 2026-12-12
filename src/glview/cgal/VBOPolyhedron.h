@@ -36,6 +36,7 @@
 #include <CGAL/IO/Color.h>
 
 #include "CGAL/OGL_helper.h"
+#include "libtess2/Include/tesselator.h"
 #include "glview/ColorMap.h"
 #include "glview/VertexState.h"
 #include "glview/ShaderUtils.h"
@@ -95,127 +96,85 @@ public:
     vbo_builder.createVertex({Vector3d(q.x(), q.y(), q.z())}, {}, color, 0, 1, true);
   }
 
-  struct TessUserData {
-    GLenum which;
-    GLdouble *normal;
-    CGAL::IO::Color color;
-    size_t primitive_index;
-    size_t active_point_index;
-    size_t last_size;
-    size_t draw_size;
-    size_t elements_offset;
-    VBOBuilder& vbo_builder;
-  };
-
-  static inline void CGAL_GLU_TESS_CALLBACK beginCallback(GLenum which, GLvoid *user)
-  {
-    auto *tess(static_cast<TessUserData *>(user));
-    // Create separate vertex set since "which" could be different draw type
-    tess->which = which;
-    tess->draw_size = 0;
-
-    tess->last_size = tess->vbo_builder.data()->sizeInBytes();
-    tess->elements_offset = 0;
-    if (tess->vbo_builder.useElements()) {
-      tess->elements_offset = tess->vbo_builder.elements().sizeInBytes();
-      // this can vary size if polyset provides triangles
-      tess->vbo_builder.addElementsData(std::make_shared<AttributeData<GLuint, 1, GL_UNSIGNED_INT>>());
-      tess->vbo_builder.elementsMap().clear();
-    }
-  }
-
-  static inline void CGAL_GLU_TESS_CALLBACK endCallback(GLvoid *user)
-  {
-    auto *tess(static_cast<TessUserData *>(user));
-
-    GLenum elements_type = 0;
-    if (tess->vbo_builder.useElements()) elements_type = tess->vbo_builder.elementsData()->glType();
-    std::shared_ptr<VertexState> vs =
-      tess->vbo_builder.createVertexState(tess->which, tess->draw_size, elements_type,
-                                          tess->vbo_builder.writeIndex(), tess->elements_offset);
-    tess->vbo_builder.states().emplace_back(std::move(vs));
-    tess->vbo_builder.addAttributePointers(tess->last_size);
-    tess->primitive_index++;
-  }
-
-  static inline void CGAL_GLU_TESS_CALLBACK errorCallback(GLenum errorCode)
-  {
-    const GLubyte *estring;
-    estring = gluErrorString(errorCode);
-    fprintf(stderr, "Tessellation Error: %s\n", estring);
-    std::exit(0);
-  }
-
-  static inline void CGAL_GLU_TESS_CALLBACK vertexCallback(GLvoid *vertex_arg, GLvoid *user_arg)
-  {
-    auto *vertex(static_cast<GLdouble *>(vertex_arg));
-    auto *tess(static_cast<TessUserData *>(user_arg));
-    size_t shape_size = 0;
-
-    switch (tess->which) {
-    case GL_TRIANGLES:
-    case GL_TRIANGLE_FAN:
-    case GL_TRIANGLE_STRIP: shape_size = 3; break;
-    case GL_POINTS:         shape_size = 1; break;
-    default:                assert(false && "Unsupported primitive type"); break;
-    }
-
-    tess->vbo_builder.createVertex({Vector3d(vertex)}, {Vector3d(tess->normal)},
-                                   Color4f(tess->color.red(), tess->color.green(), tess->color.blue()),
-                                   0, 0, shape_size);
-    tess->draw_size++;
-    tess->active_point_index++;
-  }
-
-  static inline void CGAL_GLU_TESS_CALLBACK combineCallback(GLdouble coords[3], GLvoid *[4], GLfloat[4],
-                                                            GLvoid **dataOut)
-  {
-    static std::vector<std::unique_ptr<Vector3d>> vertexCache;
-    if (dataOut) {
-      vertexCache.push_back(std::make_unique<Vector3d>(coords));
-      *dataOut = vertexCache.back().get();
-    } else {
-      vertexCache.clear();
-    }
-  }
-
+  // Tessellates a Nef halffacet (outer cycle and holes) into triangles using libtess2.
   void draw(Halffacet_iterator f, VBOBuilder& vbo_builder) const
   {
     PRINTD("draw(Halffacet_iterator)");
 
-    GLUtesselator *tess_ = gluNewTess();
-    gluTessCallback(tess_, GLenum(GLU_TESS_VERTEX_DATA),
-                    (GLvoid(CGAL_GLU_TESS_CALLBACK *)(CGAL_GLU_TESS_DOTS)) & vertexCallback);
-    gluTessCallback(tess_, GLenum(GLU_TESS_COMBINE),
-                    (GLvoid(CGAL_GLU_TESS_CALLBACK *)(CGAL_GLU_TESS_DOTS)) & combineCallback);
-    gluTessCallback(tess_, GLenum(GLU_TESS_BEGIN_DATA),
-                    (GLvoid(CGAL_GLU_TESS_CALLBACK *)(CGAL_GLU_TESS_DOTS)) & beginCallback);
-    gluTessCallback(tess_, GLenum(GLU_TESS_END_DATA),
-                    (GLvoid(CGAL_GLU_TESS_CALLBACK *)(CGAL_GLU_TESS_DOTS)) & endCallback);
-    gluTessCallback(tess_, GLenum(GLU_TESS_ERROR),
-                    (GLvoid(CGAL_GLU_TESS_CALLBACK *)(CGAL_GLU_TESS_DOTS)) & errorCallback);
-    gluTessProperty(tess_, GLenum(GLU_TESS_WINDING_RULE), GLU_TESS_WINDING_POSITIVE);
+    TESSalloc ma{};
+    ma.memalloc = [](void *, unsigned int size) { return malloc(size); };
+    ma.memfree = [](void *, void *ptr) { free(ptr); };
+    ma.extraVertices = 256;  // realloc not provided, allow 256 extra vertices.
+    TESStesselator *tess = tessNewTess(&ma);
+    if (!tess) return;
 
-    CGAL::OGL::DFacet::Coord_const_iterator cit;
-    TessUserData tess_data = {0, f->normal(), getFacetColor(f), 0, 0, 0, 0, 0, vbo_builder};
+    // Keep the original double precision coordinates; libtess2 works in float.
+    std::vector<Vector3d> vertices;
+    std::vector<TESSreal> contour;
+    for (unsigned i = 0; i < f->number_of_facet_cycles(); ++i) {
+      contour.clear();
+      for (auto cit = f->facet_cycle_begin(i); cit != f->facet_cycle_end(i); ++cit) {
+        const GLdouble *v = *cit;
+        vertices.emplace_back(v[0], v[1], v[2]);
+        contour.insert(contour.end(), {static_cast<TESSreal>(v[0]), static_cast<TESSreal>(v[1]),
+                                       static_cast<TESSreal>(v[2])});
+      }
+      tessAddContour(tess, 3, contour.data(), sizeof(TESSreal) * 3,
+                     static_cast<int>(contour.size() / 3));
+    }
 
-    gluTessBeginPolygon(tess_, &tess_data);
-    // Explicitly provide the Nef halffacet normal: with GLU_TESS_WINDING_POSITIVE, omitting this
+    // Explicitly provide the Nef halffacet normal: with TESS_WINDING_POSITIVE, omitting this
     // makes libtess estimate the normal from contour vertices, where floating-point noise on
     // collinear split vertices can invert the normal and silently cull the facet (see #5158).
-    gluTessNormal(tess_, f->dx(), f->dy(), f->dz());
-    // forall facet cycles of f:
-    for (unsigned i = 0; i < f->number_of_facet_cycles(); ++i) {
-      gluTessBeginContour(tess_);
-      // put all vertices in facet cycle into contour:
-      for (cit = f->facet_cycle_begin(i); cit != f->facet_cycle_end(i); ++cit) {
-        gluTessVertex(tess_, *cit, *cit);
-      }
-      gluTessEndContour(tess_);
+    const TESSreal normal[3] = {static_cast<TESSreal>(f->dx()), static_cast<TESSreal>(f->dy()),
+                                static_cast<TESSreal>(f->dz())};
+    if (!tessTesselate(tess, TESS_WINDING_POSITIVE, TESS_POLYGONS, 3, 3, normal)) {
+      LOG(message_group::Error, "Tessellation of a CGAL facet failed");
+      tessDeleteTess(tess);
+      return;
     }
-    gluTessEndPolygon(tess_);
-    gluDeleteTess(tess_);
-    combineCallback(nullptr, nullptr, nullptr, nullptr);
+
+    const TESSreal *tess_vertices = tessGetVertices(tess);
+    const TESSindex *tess_vertex_indices = tessGetVertexIndices(tess);
+    const TESSindex *elements = tessGetElements(tess);
+    const int num_triangles = tessGetElementCount(tess);
+    if (num_triangles == 0) {
+      tessDeleteTess(tess);
+      return;
+    }
+
+    const size_t last_size = vbo_builder.data()->sizeInBytes();
+    size_t elements_offset = 0;
+    if (vbo_builder.useElements()) {
+      elements_offset = vbo_builder.elements().sizeInBytes();
+      // this can vary size if polyset provides triangles
+      vbo_builder.addElementsData(std::make_shared<AttributeData<GLuint, 1, GL_UNSIGNED_INT>>());
+      vbo_builder.elementsMap().clear();
+    }
+
+    const GLdouble *facet_normal = f->normal();
+    const CGAL::IO::Color c = getFacetColor(f);
+    const Color4f color(c.red(), c.green(), c.blue());
+    const auto vertex = [&](TESSindex idx) {
+      const TESSindex orig = tess_vertex_indices[idx];
+      // Vertices created by libtess2 at intersections have no original index
+      if (orig != TESS_UNDEF) return vertices[orig];
+      return Vector3d(tess_vertices[idx * 3], tess_vertices[idx * 3 + 1], tess_vertices[idx * 3 + 2]);
+    };
+    for (int t = 0; t < num_triangles; ++t) {
+      for (int j = 0; j < 3; ++j) {
+        vbo_builder.createVertex({vertex(elements[t * 3 + j])}, {Vector3d(facet_normal)}, color, 0, 0,
+                                 3);
+      }
+    }
+    tessDeleteTess(tess);
+
+    GLenum elements_type = 0;
+    if (vbo_builder.useElements()) elements_type = vbo_builder.elementsData()->glType();
+    std::shared_ptr<VertexState> vs = vbo_builder.createVertexState(
+      GL_TRIANGLES, num_triangles * 3, elements_type, vbo_builder.writeIndex(), elements_offset);
+    vbo_builder.states().emplace_back(std::move(vs));
+    vbo_builder.addAttributePointers(last_size);
   }
 
   void create_polyhedron()

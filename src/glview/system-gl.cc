@@ -20,6 +20,23 @@
 #include <boost/algorithm/string.hpp>
 #include <boost/format.hpp>
 
+const char *glErrorString(GLenum err)
+{
+  switch (err) {
+  case GL_NO_ERROR:                      return "no error";
+  case GL_INVALID_ENUM:                  return "invalid enumerant";
+  case GL_INVALID_VALUE:                 return "invalid value";
+  case GL_INVALID_OPERATION:             return "invalid operation";
+  case GL_INVALID_FRAMEBUFFER_OPERATION: return "invalid framebuffer operation";
+  case GL_OUT_OF_MEMORY:                 return "out of memory";
+#ifdef GL_STACK_OVERFLOW
+  case GL_STACK_OVERFLOW:  return "stack overflow";
+  case GL_STACK_UNDERFLOW: return "stack underflow";
+#endif
+  default: return "unknown error";
+  }
+}
+
 static double gl_version()
 {
   std::string tmp((const char *)glGetString(GL_VERSION));
