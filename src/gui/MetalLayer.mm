@@ -6,11 +6,11 @@
 void *createMetalLayer(void *nsview)
 {
   NSView *view = (__bridge NSView *)nsview;
-  CAMetalLayer *layer = [CAMetalLayer layer];
-  // Setting the layer before wantsLayer makes the view layer-hosting
-  view.layer = layer;
+  // Qt manages the view's own layer (and may draw into it), so add ours on top of it.
   view.wantsLayer = YES;
+  CAMetalLayer *layer = [CAMetalLayer layer];
   layer.opaque = YES;
+  [view.layer addSublayer:layer];
   return (__bridge void *)layer;
 }
 

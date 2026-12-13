@@ -64,7 +64,6 @@ ANGLEWidget::ANGLEWidget(QWidget *parent) : QWidget(parent)
   // That happens while they are being shown, and invalidates their list of children.
   setAttribute(Qt::WA_DontCreateNativeAncestors);
   setAttribute(Qt::WA_NativeWindow);
-  setAttribute(Qt::WA_PaintOnScreen);
   setAttribute(Qt::WA_NoSystemBackground);
   setAttribute(Qt::WA_OpaquePaintEvent);
 }
@@ -142,6 +141,9 @@ void ANGLEWidget::updateLayer()
 
 void ANGLEWidget::setViewport()
 {
+  // Like QOpenGLWidget, which binds its framebuffer before paintGL(): Other code (e.g. the
+  // MouseSelector) may have left its own framebuffer object bound.
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
   // Like QOpenGLWidget, resizeGL() gets the size in device independent pixels, while the
   // viewport covers all physical pixels.
   const qreal dpr = devicePixelRatioF();

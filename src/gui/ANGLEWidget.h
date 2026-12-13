@@ -14,7 +14,6 @@
 #include "glview/angle/ANGLE.h"
 
 class QEvent;
-class QPaintEngine;
 class QPaintEvent;
 class QResizeEvent;
 
@@ -32,9 +31,6 @@ public:
   [[nodiscard]] bool isValid() const { return context_ != nullptr; }
   // Renders a frame and returns it, like QOpenGLWidget::grabFramebuffer()
   QImage grabFramebuffer();
-
-  // Painting is done by OpenGL ES, not by Qt
-  [[nodiscard]] QPaintEngine *paintEngine() const override { return nullptr; }
 
 protected:
   virtual void initializeGL() {}
