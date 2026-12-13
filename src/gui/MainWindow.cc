@@ -3003,9 +3003,15 @@ void MainWindow::onAnimateDockVisibilityChanged(bool isVisible)
 void MainWindow::onFontListDockVisibilityChanged(bool isVisible)
 {
   if (isVisible) {
-    fontListWidget->update_font_list();
-    fontListWidget->setFocus();
-    fontListDock->raise();
+    // Deferred, as this is also called while the main window is being shown: Initializing the
+    // font cache may show a modal dialog, whose nested event loop could delete widgets while
+    // QWidgetPrivate::showChildren() iterates over them.
+    QTimer::singleShot(0, this, [this]() {
+      if (!fontListDock->isVisible()) return;
+      fontListWidget->update_font_list();
+      fontListWidget->setFocus();
+      fontListDock->raise();
+    });
   }
 }
 
