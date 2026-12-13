@@ -14,6 +14,9 @@
 #include "utils/printutils.h"
 #include "glview/OffscreenContextFactory.h"
 #include "glview/fbo.h"
+#ifdef ENABLE_ANGLE
+#include "glview/angle/ANGLE.h"
+#endif
 #if defined(USE_GLEW) || defined(OPENCSG_GLEW)
 #include "glview/glew-utils.h"
 #endif
@@ -91,6 +94,11 @@ OffscreenView::OffscreenView(uint32_t width, uint32_t height)
 #ifdef ENABLE_OSMESA
   if (!strcmp(provider, "osmesa")) {
     version = gladLoadGL(reinterpret_cast<GLADloadfunc>(OSMesaGetProcAddress));
+  } else
+#endif
+#ifdef ENABLE_ANGLE
+    if (!strcmp(provider, "angle")) {
+    version = gladLoadGL(reinterpret_cast<GLADloadfunc>(angle::getProcAddress));
   } else
 #endif
   {

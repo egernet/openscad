@@ -28,6 +28,9 @@
 #ifdef NULLGL
 #include "glview/OffscreenContextNULL.h"
 #endif
+#ifdef ENABLE_ANGLE
+#include "glview/OffscreenContextANGLE.h"
+#endif
 
 namespace OffscreenContextFactory {
 
@@ -69,6 +72,11 @@ std::shared_ptr<OpenGLContext> create(const std::string& provider,
     return CreateOffscreenContextNULL();
   }
 #else
+#ifdef ENABLE_ANGLE
+  if (provider == "angle") {
+    return CreateOffscreenContextANGLE(attrib.width, attrib.height);
+  }
+#endif
 #ifdef __APPLE__
   if (provider == "nsopengl-old") {
     if (attrib.gles) {

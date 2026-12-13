@@ -38,15 +38,17 @@ std::string loadShaderSource(const std::string& name)
 namespace {
 
 // Our shaders are written in GLSL 1.20, which compatibility contexts (e.g. the OpenGL 2.1 context
-// on macOS) accept, but core profile contexts don't. In core profiles, replace the version
-// directive with GLSL 1.50 and map the removed keywords and built-ins to their replacements.
+// on macOS) accept, but core profile and OpenGL ES contexts don't. There, replace the version
+// directive with GLSL 1.50 or GLSL ES 3.00, and map the removed keywords and built-ins to their
+// replacements.
 std::string adaptShaderSource(const std::string& source, GLenum stage)
 {
   if (!gl_is_core_profile()) return source;
   const std::string directive = "#version 120";
   if (source.compare(0, directive.size(), directive) != 0) return source;
 
-  std::string header = "#version 150\n";
+  std::string header =
+    gl_is_gles() ? "#version 300 es\nprecision highp float;\nprecision highp int;\n" : "#version 150\n";
   if (stage == GL_VERTEX_SHADER) {
     header +=
       "#define attribute in\n"

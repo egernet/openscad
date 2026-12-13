@@ -37,9 +37,17 @@ const char *glErrorString(GLenum err)
   }
 }
 
+bool gl_is_gles()
+{
+  const auto *version = reinterpret_cast<const char *>(glGetString(GL_VERSION));
+  return version && std::string(version).rfind("OpenGL ES", 0) == 0;
+}
+
 static double gl_version()
 {
   std::string tmp((const char *)glGetString(GL_VERSION));
+  // e.g. "OpenGL ES 3.0.0 (ANGLE 2.1.25000 ...)"
+  if (const auto pos = tmp.find_first_of("0123456789"); pos != std::string::npos) tmp = tmp.substr(pos);
   std::vector<std::string> strs;
   boost::split(strs, tmp, boost::is_any_of("."));
   std::stringstream out;
@@ -55,6 +63,8 @@ static double gl_version()
 
 bool gl_is_core_profile()
 {
+  // OpenGL ES has no fixed-function pipeline either
+  if (gl_is_gles()) return true;
   // GL_CONTEXT_PROFILE_MASK is only valid in 3.2+ contexts; querying it earlier is an error.
   if (gl_version() < 3.2) return false;
   GLint mask = 0;

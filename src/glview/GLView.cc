@@ -353,7 +353,6 @@ void GLView::initializeGL()
   }
 
   glEnable(GL_DEPTH_TEST);
-  glDepthRange(-far_far_away, +far_far_away);
 
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

@@ -32,7 +32,7 @@ void main(void) {
     color_shaded.a *= coverage;
   }
   if (show_edges) {
-    vec4 color_edge = vec4((vColor.rgb + vec3(1))/2, 1.0);
+    vec4 color_edge = vec4((vColor.rgb + vec3(1.0)) / 2.0, 1.0);
     gl_FragColor = mix(color_edge, color_shaded, edgeFactor());
   } else {
     gl_FragColor = color_shaded;

@@ -132,7 +132,9 @@ inline void glColor4fv(float *c)
 #endif
 
 std::string gl_dump();
-// True if the current context is an OpenGL 3.2+ core profile context, in which the legacy
-// fixed-function pipeline (matrix stack, glBegin(), GLSL 1.20, ...) is unavailable.
+// True if the current context is an OpenGL 3.2+ core profile or an OpenGL ES context, in which
+// the legacy fixed-function pipeline (matrix stack, glBegin(), GLSL 1.20, ...) is unavailable.
 bool gl_is_core_profile();
+// True if the current context is an OpenGL ES context
+bool gl_is_gles();
 std::string gl_extensions_dump();
