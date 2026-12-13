@@ -123,8 +123,16 @@ void OpenCSGRenderer::draw(bool showedges, const ShaderUtils::ShaderInfo *shader
   for (const auto& product : vertex_state_containers_) {
     if (product->primitives().size() > 1) {
 #if OPENCSG_VERSION >= 0x0180
-      if (enable_shader) OpenCSG::setVertexShader(opencsg_vertex_shader_code_);
-      else OpenCSG::setVertexShader({});
+      if (enable_shader) {
+        OpenCSG::setVertexShader(
+          ShaderUtils::adaptShaderSource(opencsg_vertex_shader_code_, GL_VERTEX_SHADER));
+      } else {
+        OpenCSG::setVertexShader({});
+      }
+#endif
+#ifdef OPENCSG_HAS_SHADER_PIPELINE
+      // Our OpenCSG fork calls this when it binds a program with our vertex shader
+      OpenCSG::setProgramSetup([](unsigned int program) { ShaderUtils::applyCameraMatrices(program); });
 #endif
       GL_CHECKD(OpenCSG::render(product->primitives()));
       GL_TRACE0("glDepthFunc(GL_EQUAL)");

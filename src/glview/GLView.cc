@@ -187,6 +187,7 @@ void GLView::loadModelMatrices() const
   if (!core_profile) {
     loadLegacyMatrices(this->projection_matrix * this->modelview_matrix, GLMatrix::identity());
   }
+  ShaderUtils::setCameraMatrices(this->projection_matrix, this->modelview_matrix);
   if (edge_shader) {
     ShaderUtils::setMatrices(edge_shader->resource.shader_program, this->projection_matrix,
                              this->modelview_matrix);
@@ -302,9 +303,16 @@ void GLView::enable_opencsg_shaders()
 #ifdef USE_GLAD
   const bool hasOpenGL2_0 = GLAD_GL_VERSION_2_0;
 #endif
+#ifdef OPENCSG_HAS_SHADER_PIPELINE
   if (core_profile) {
-    // OpenCSG's depth pass uses the fixed-function pipeline, which core profiles lack.
-    // TODO(modern-gl): Port OpenCSG, and remove this.
+    // Our OpenCSG fork renders with shaders in core profile and OpenGL ES contexts.
+    this->is_opencsg_capable = true;
+    this->has_shaders = true;
+    return;
+  }
+#endif
+  if (core_profile) {
+    // Stock OpenCSG's depth pass uses the fixed-function pipeline, which core profiles lack.
     static bool warned = false;
     if (!warned) {
       warned = true;

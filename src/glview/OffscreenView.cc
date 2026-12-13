@@ -16,6 +16,9 @@
 #include "glview/fbo.h"
 #ifdef ENABLE_ANGLE
 #include "glview/angle/ANGLE.h"
+#ifdef ENABLE_OPENCSG
+#include <opencsg.h>
+#endif
 #endif
 #if defined(USE_GLEW) || defined(OPENCSG_GLEW)
 #include "glview/glew-utils.h"
@@ -99,6 +102,9 @@ OffscreenView::OffscreenView(uint32_t width, uint32_t height)
 #ifdef ENABLE_ANGLE
     if (!strcmp(provider, "angle")) {
     version = gladLoadGL(reinterpret_cast<GLADloadfunc>(angle::getProcAddress));
+#ifdef ENABLE_OPENCSG
+    OpenCSG::setGLProcAddress(reinterpret_cast<OpenCSG::GLProcAddressFunc>(angle::getProcAddress));
+#endif
   } else
 #endif
   {

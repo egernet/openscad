@@ -28,12 +28,15 @@ ANGLE can be built from source with Google's `depot_tools`
   `QOpenGLWidget`.
 - Image export and the tests use the `angle` offscreen context provider by default. Another
   provider can be chosen with `OPENSCAD_OFFSCREEN_CONTEXT`, e.g. `cgl`.
-- OpenCSG preview is not available yet, as OpenCSG still uses the fixed-function pipeline.
-  Preview falls back to Thrown Together mode.
+- OpenCSG is built from the `submodules/OpenCSG` submodule (`USE_BUILTIN_OPENCSG`), which points
+  to a fork (`egernet/OpenCSG`, branch `gles`) that renders with shaders in OpenGL ES and core
+  profile contexts, as stock OpenCSG uses the fixed-function pipeline. Run
+  `git submodule update --init submodules/OpenCSG` after cloning. The same applies to
+  `ENABLE_GL_CORE_PROFILE`.
 
 ## Testing
 
 ```
 cd build-angle
-ctest -R "^(throwntogether|render-manifold|render-cgal|render-view)" -j
+ctest -R "^(preview|throwntogether|render-manifold|render-cgal|render-view)" -j
 ```

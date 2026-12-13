@@ -163,6 +163,9 @@ void QGLView::initializeGL()
     std::cerr << "Unable to init GLAD" << std::endl;
     return;
   }
+#ifdef ENABLE_OPENCSG
+  OpenCSG::setGLProcAddress(reinterpret_cast<OpenCSG::GLProcAddressFunc>(angle::getProcAddress));
+#endif
 #elif defined(USE_GLAD)
   // We could ask for gladLoadGLES2UserPtr() here if we want to use GLES2+
   const auto version = gladLoadGLUserPtr(

@@ -35,8 +35,6 @@ std::string loadShaderSource(const std::string& name)
   return buffer.str();
 }
 
-namespace {
-
 // Our shaders are written in GLSL 1.20, which compatibility contexts (e.g. the OpenGL 2.1 context
 // on macOS) accept, but core profile and OpenGL ES contexts don't. There, replace the version
 // directive with GLSL 1.50 or GLSL ES 3.00, and map the removed keywords and built-ins to their
@@ -49,6 +47,7 @@ std::string adaptShaderSource(const std::string& source, GLenum stage)
 
   std::string header =
     gl_is_gles() ? "#version 300 es\nprecision highp float;\nprecision highp int;\n" : "#version 150\n";
+  header += "#define OPENSCAD_CORE_PROFILE 1\n";
   if (stage == GL_VERTEX_SHADER) {
     header +=
       "#define attribute in\n"
@@ -64,8 +63,6 @@ std::string adaptShaderSource(const std::string& source, GLenum stage)
   const auto eol = source.find('\n');
   return header + (eol == std::string::npos ? "" : source.substr(eol + 1));
 }
-
-}  // namespace
 
 ShaderResource compileShaderProgram(const std::string& vs_input, const std::string& fs_input)
 {
@@ -145,6 +142,8 @@ ShaderResource compileShaderProgram(const std::string& vs_input, const std::stri
 namespace {
 
 bool lighting_enabled = true;
+Eigen::Matrix4d camera_projection = Eigen::Matrix4d::Identity();
+Eigen::Matrix4d camera_modelview = Eigen::Matrix4d::Identity();
 
 void applyLighting(GLuint program)
 {
@@ -171,6 +170,14 @@ void setMatrices(GLuint program, const Eigen::Matrix4d& projection, const Eigen:
   }
   glUseProgram(current);
 }
+
+void setCameraMatrices(const Eigen::Matrix4d& projection, const Eigen::Matrix4d& modelview)
+{
+  camera_projection = projection;
+  camera_modelview = modelview;
+}
+
+void applyCameraMatrices(GLuint program) { setMatrices(program, camera_projection, camera_modelview); }
 
 void setLighting(bool enabled)
 {

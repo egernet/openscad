@@ -49,8 +49,16 @@ struct ShaderInfo {
 std::string loadShaderSource(const std::string& name);
 ShaderResource compileShaderProgram(const std::string& vs_str, const std::string& fs_str);
 
+// Converts a GLSL 1.20 shader into the GLSL version of the current context, if that is a core
+// profile or OpenGL ES context (which then also defines OPENSCAD_CORE_PROFILE).
+std::string adaptShaderSource(const std::string& source, GLenum stage);
+
 // Sets the camera matrices on a program using the "mvp" and "modelview" uniforms (if present).
 void setMatrices(GLuint program, const Eigen::Matrix4d& projection, const Eigen::Matrix4d& modelview);
+
+// The camera matrices of the view currently being rendered, for programs we don't own (OpenCSG's).
+void setCameraMatrices(const Eigen::Matrix4d& projection, const Eigen::Matrix4d& modelview);
+void applyCameraMatrices(GLuint program);
 
 // Replacement for glEnable/glDisable(GL_LIGHTING): Global state which is applied to the
 // "lighting" uniform of the currently bound program, and of programs bound with useProgram().
