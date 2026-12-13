@@ -1,0 +1,89 @@
+# Builds ANGLE (OpenGL ES on Metal) for macOS arm64, for use with -DENABLE_ANGLE=ON.
+# Download the result with scripts/macosx-fetch-angle.sh. See doc/angle.md.
+name: ANGLE (macOS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      angle_ref:
+        description: ANGLE branch, tag or commit to build
+        default: chromium/8216
+  push:
+    paths:
+      - .github/workflows/angle-macos.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 240
+    env:
+      ANGLE_REF: ${{ inputs.angle_ref || 'chromium/8216' }}
+      ANGLE_DIR: ${{ github.workspace }}/angle
+    steps:
+      - name: Show build environment
+        run: |
+          xcodebuild -version
+          uname -m
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Fetch depot_tools
+        run: |
+          git clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$RUNNER_TEMP/depot_tools"
+          echo "$RUNNER_TEMP/depot_tools" >> "$GITHUB_PATH"
+
+      - name: Fetch ANGLE ${{ env.ANGLE_REF }}
+        run: |
+          git clone --filter=blob:none https://chromium.googlesource.com/angle/angle "$ANGLE_DIR"
+          cd "$ANGLE_DIR"
+          git checkout "$ANGLE_REF"
+          git log -1 --format='%H %cd %s'
+          python3 scripts/bootstrap.py
+          gclient sync --no-history --shallow --jobs 8
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Configure
+        working-directory: ${{ env.ANGLE_DIR }}
+        run: |
+          gn gen out/Release --args='
+            is_debug=false
+            is_component_build=false
+            target_cpu="arm64"
+            symbol_level=0
+            angle_enable_metal=true
+            angle_enable_gl=false
+            angle_enable_vulkan=false
+            angle_enable_swiftshader=false
+            angle_enable_null=false
+            angle_build_tests=false
+            angle_has_frame_capture=false
+          '
+
+      - name: Build libEGL and libGLESv2
+        working-directory: ${{ env.ANGLE_DIR }}
+        run: autoninja -C out/Release libEGL libGLESv2
+
+      - name: Package
+        run: |
+          dist="$RUNNER_TEMP/angle-macos-arm64"
+          mkdir -p "$dist"
+          cp "$ANGLE_DIR/out/Release/libEGL.dylib" "$ANGLE_DIR/out/Release/libGLESv2.dylib" "$dist/"
+          cp "$ANGLE_DIR/LICENSE" "$dist/LICENSE-ANGLE"
+          git -C "$ANGLE_DIR" rev-parse HEAD > "$dist/ANGLE_COMMIT"
+          echo "$ANGLE_REF" > "$dist/ANGLE_REF"
+          cd "$dist"
+          lipo -info *.dylib
+          otool -L *.dylib
+          # The entry points OpenSCAD loads
+          nm -gU libEGL.dylib | grep -E ' _eglGetProcAddress$'
+          nm -gU libGLESv2.dylib | grep -E ' _glDrawArrays$'
+          ls -la
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: angle-macos-arm64
+          path: ${{ runner.temp }}/angle-macos-arm64
+          if-no-files-found: error
