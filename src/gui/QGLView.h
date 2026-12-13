@@ -13,7 +13,13 @@
 #include <QWheelEvent>
 #include <QWidget>
 #include <QtGlobal>
+#ifdef ENABLE_ANGLE
+#include "gui/ANGLEWidget.h"
+using QGLViewBase = ANGLEWidget;
+#else
 #include <QOpenGLWidget>
+using QGLViewBase = QOpenGLWidget;
+#endif
 #include <QLabel>
 #include <string>
 #include <vector>
@@ -23,7 +29,7 @@
 #include "glview/GLView.h"
 #include "../core/MouseConfig.h"
 
-class QGLView : public QOpenGLWidget, public GLView
+class QGLView : public QGLViewBase, public GLView
 {
   Q_OBJECT
   Q_PROPERTY(bool showEdges READ showEdges WRITE setShowEdges);

@@ -25,6 +25,9 @@
  */
 
 #include "gui/QGLView.h"
+#ifdef ENABLE_ANGLE
+#include "glview/angle/ANGLE.h"
+#endif
 #include <cmath>
 #include <memory>
 #include <QtCore/qpoint.h>
@@ -74,6 +77,7 @@
 #include "gui/qt-obsolete.h"
 #include "gui/Measurement.h"
 
+#ifndef ENABLE_ANGLE
 namespace {
 
 QSurfaceFormat compatibleWidgetFormat()
@@ -92,10 +96,13 @@ QSurfaceFormat compatibleWidgetFormat()
 }
 
 }  // namespace
+#endif  // ENABLE_ANGLE
 
-QGLView::QGLView(QWidget *parent) : QOpenGLWidget(parent)
+QGLView::QGLView(QWidget *parent) : QGLViewBase(parent)
 {
+#ifndef ENABLE_ANGLE
   setFormat(compatibleWidgetFormat());
+#endif
   init();
 }
 
@@ -150,7 +157,13 @@ void QGLView::initializeGL()
   // ..in a separate compilation unit to avoid duplicate symbols with x.
   initializeGlew();
 #endif
-#ifdef USE_GLAD
+#if defined(USE_GLAD) && defined(ENABLE_ANGLE)
+  const auto version = gladLoadGL(reinterpret_cast<GLADloadfunc>(angle::getProcAddress));
+  if (version == 0) {
+    std::cerr << "Unable to init GLAD" << std::endl;
+    return;
+  }
+#elif defined(USE_GLAD)
   // We could ask for gladLoadGLES2UserPtr() here if we want to use GLES2+
   const auto version = gladLoadGLUserPtr(
     [](void *ctx, const char *name) -> GLADapiproc {
@@ -178,6 +191,9 @@ std::string QGLView::getRendererInfo() const
   std::ostringstream info;
   info << gl_dump();
   // Don't translate as translated text in the Library Info dialog is not wanted
+#ifdef ENABLE_ANGLE
+  info << "\nQt graphics widget: ANGLEWidget (ANGLE from " << angle::libraryDirectory() << ")\n\n";
+#else
   info << "\nQt graphics widget: QOpenGLWidget";
   auto qsf = this->format();
   auto rbits = qsf.redBufferSize();
@@ -188,6 +204,7 @@ std::string QGLView::getRendererInfo() const
   auto sbits = qsf.stencilBufferSize();
   info << boost::format("\nQSurfaceFormat: RGBA(%d%d%d%d), depth(%d), stencil(%d)\n\n") % rbits % gbits %
             bbits % abits % dbits % sbits;
+#endif
   info << gl_extensions_dump();
   return info.str();
 }
@@ -462,8 +479,10 @@ void QGLView::mouseReleaseEvent(QMouseEvent *event)
 
 const QImage& QGLView::grabFrame()
 {
+#ifndef ENABLE_ANGLE
   // Force reading from front buffer. Some configurations will read from the back buffer here.
   glReadBuffer(GL_FRONT);
+#endif
   this->frame = grabFramebuffer();
   return this->frame;
 }

@@ -54,7 +54,7 @@ option(NULLGL "Build without OpenGL, (implies HEADLESS=ON) " OFF)
 option(ENABLE_ANGLE "Experimental: Support OpenGL ES via ANGLE (Metal on macOS), loaded at runtime" OFF)
 option(ENABLE_GL_CORE_PROFILE "Experimental: Use an OpenGL 3.2 core profile context. OpenCSG preview is unavailable." OFF)
 
-set(DEFAULT_OFFSCREEN_CONTEXT "" CACHE STRING "Default offscreen OpenGL context provider (cgl, osmesa, egl, glx, wgl-old, nullgl)")
+set(DEFAULT_OFFSCREEN_CONTEXT "" CACHE STRING "Default offscreen OpenGL context provider (angle, cgl, osmesa, egl, glx, wgl-old, nullgl)")
 # For now, we'll default to whatever OpenCSG uses (>=1.6 -> GLAD, <1.6 -> GLEW)
 option(USE_GLAD "Use GLAD. Mutually exclusive from USE_GLEW" OFF)
 option(USE_GLEW "Use GLEW. Mutually exclusive from USE_GLAD" OFF)
@@ -1039,6 +1039,10 @@ if(ENABLE_OSMESA AND NOT NULLGL)
   endif()
 endif()
 
+if(ENABLE_ANGLE AND NOT NULLGL)
+  # Preferred: renders with Metal on macOS
+  list(PREPEND OFFSCREEN_METHODS "angle")
+endif()
 if(NOT OFFSCREEN_METHODS)
   message(FATAL_ERROR "No offscreen OpenGL context provider found on this system.")
 endif()
@@ -1340,6 +1344,12 @@ else()
   endif()
 endif()
 
+
+if(ENABLE_ANGLE AND APPLE AND NOT HEADLESS AND NOT NULLGL)
+  list(APPEND GUI_SOURCES src/gui/ANGLEWidget.cc src/gui/MetalLayer.mm)
+  find_library(QUARTZCORE_LIBRARY QuartzCore)
+  target_link_libraries(OpenSCADLibInternal PUBLIC ${QUARTZCORE_LIBRARY})
+endif()
 
 if(UNIX AND (NOT APPLE) AND (NOT HEADLESS))
   set(PLATFORM_INPUT_DRIVER_SOURCES src/gui/input/JoystickInputDriver.cc)
@@ -1680,6 +1690,11 @@ if(APPLE AND NOT APPLE_UNIX)
   file(COPY ${CMAKE_SOURCE_DIR}/locale DESTINATION ${BUNDLE_RESOURCES_DIR})
   file(COPY ${CMAKE_SOURCE_DIR}/shaders DESTINATION ${BUNDLE_RESOURCES_DIR})
   file(COPY ${CMAKE_SOURCE_DIR}/templates DESTINATION ${BUNDLE_RESOURCES_DIR})
+  if(ENABLE_ANGLE AND ANGLE_LIBRARY_DIR)
+    # Bundle ANGLE, which glview/angle/ANGLE.cc looks for in Contents/Frameworks
+    file(COPY ${ANGLE_LIBRARY_DIR}/libEGL.dylib ${ANGLE_LIBRARY_DIR}/libGLESv2.dylib
+         DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/OpenSCAD.app/Contents/Frameworks)
+  endif()
 
   if(ENABLE_GUI_TESTS)
     file(COPY
