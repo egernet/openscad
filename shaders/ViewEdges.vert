@@ -16,9 +16,12 @@ varying vec3 vBC;           // varying barycentric coords
 varying float shading;      // Will be multiplied by color in fragment shader
 varying vec4 vColor;        // per-vertex colors
 
+#include "WideLines.glsl"
+
 void main(void) {
   // Must match OpenCSG.vert exactly, since OpenCSG's depth pass is followed by a GL_EQUAL color pass.
   gl_Position = mvp * position;
+  if (wide_mode != 0) gl_Position = wideVertex(mvp, position);
   vBC = barycentric;
   if (lighting) {
     // Two opposing directional lights at (-1, 1, 1) and (1, -1, -1) in eye space,

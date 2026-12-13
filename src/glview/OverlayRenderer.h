@@ -9,7 +9,7 @@
      OverlayBatch batch;
      batch.setColor(col);
      batch.addLine(Vector3d(0, 0, 0), Vector3d(1, 0, 0));
-     overlay.drawLines(batch, projection, modelview, linewidth);
+     overlay.drawLines(batch, projection, modelview, {.width = linewidth});
  */
 
 #include <vector>
@@ -24,6 +24,8 @@ struct OverlayVertex {
   float color[4];
   float normal[3];
   float line_start[4];
+  float other[4];   // WideLines.glsl: the other end of the line segment
+  float corner[2];  // WideLines.glsl: (0, side of the line segment)
 };
 
 class OverlayBatch
@@ -95,8 +97,9 @@ public:
                      const Eigen::Matrix4d& modelview, bool lighting) const;
 
 private:
-  void draw(GLenum mode, const std::vector<OverlayVertex>& vertices, const Eigen::Matrix4d& projection,
-            const Eigen::Matrix4d& modelview, bool lighting, bool stipple) const;
+  // line_width > 0: vertices are line segments expanded to triangles by WideLines.glsl
+  void draw(const std::vector<OverlayVertex>& vertices, const Eigen::Matrix4d& projection,
+            const Eigen::Matrix4d& modelview, bool lighting, bool stipple, float line_width) const;
 
   GLuint program_ = 0;
   GLuint vertex_shader_ = 0;
@@ -115,5 +118,7 @@ private:
     GLint color = -1;
     GLint normal = -1;
     GLint line_start = -1;
+    GLint other = -1;
+    GLint corner = -1;
   } attributes_;
 };

@@ -236,7 +236,6 @@ void GLView::paintGL()
   glDepthFunc(GL_LESS);
   glCullFace(GL_BACK);
   glDisable(GL_CULL_FACE);
-  glLineWidth(2);
 
   if (this->renderer) {
 #if defined(ENABLE_OPENCSG)

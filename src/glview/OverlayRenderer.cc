@@ -1,6 +1,8 @@
 #include "glview/OverlayRenderer.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -73,6 +75,8 @@ bool OverlayRenderer::initialize()
   attributes_.color = glGetAttribLocation(program_, "color");
   attributes_.normal = glGetAttribLocation(program_, "normal");
   attributes_.line_start = glGetAttribLocation(program_, "line_start");
+  attributes_.other = glGetAttribLocation(program_, "other");
+  attributes_.corner = glGetAttribLocation(program_, "corner");
 
   GL_CHECKD(glGenBuffers(1, &vbo_));
   return true;
@@ -90,21 +94,39 @@ void OverlayRenderer::release()
 void OverlayRenderer::drawLines(const OverlayBatch& batch, const Eigen::Matrix4d& projection,
                                 const Eigen::Matrix4d& modelview, LineStyle style) const
 {
-  if (batch.lines().empty()) return;
-  // TODO(modern-gl): Wide lines are not supported in core profiles; expand lines to quads instead.
-  glLineWidth(style.width);
-  draw(GL_LINES, batch.lines(), projection, modelview, false, style.stipple);
+  const auto& lines = batch.lines();
+  if (lines.empty()) return;
+  // Each line segment becomes two triangles, which WideLines.glsl widens in screen space.
+  std::vector<OverlayVertex> triangles;
+  triangles.reserve(lines.size() * 3);
+  for (size_t i = 0; i + 1 < lines.size(); i += 2) {
+    const auto corner = [](OverlayVertex v, const OverlayVertex& other, float side) {
+      std::copy(std::begin(other.position), std::end(other.position), std::begin(v.other));
+      v.corner[0] = 0.0f;
+      v.corner[1] = side;
+      return v;
+    };
+    const auto& a = lines[i];
+    const auto& b = lines[i + 1];
+    triangles.push_back(corner(a, b, -1.0f));
+    triangles.push_back(corner(a, b, 1.0f));
+    triangles.push_back(corner(b, a, 1.0f));
+    triangles.push_back(corner(a, b, -1.0f));
+    triangles.push_back(corner(b, a, 1.0f));
+    triangles.push_back(corner(b, a, -1.0f));
+  }
+  draw(triangles, projection, modelview, false, style.stipple, style.width);
 }
 
 void OverlayRenderer::drawTriangles(const OverlayBatch& batch, const Eigen::Matrix4d& projection,
                                     const Eigen::Matrix4d& modelview, bool lighting) const
 {
-  draw(GL_TRIANGLES, batch.triangles(), projection, modelview, lighting, false);
+  draw(batch.triangles(), projection, modelview, lighting, false, 0.0f);
 }
 
-void OverlayRenderer::draw(GLenum mode, const std::vector<OverlayVertex>& vertices,
-                           const Eigen::Matrix4d& projection, const Eigen::Matrix4d& modelview,
-                           bool lighting, bool stipple) const
+void OverlayRenderer::draw(const std::vector<OverlayVertex>& vertices, const Eigen::Matrix4d& projection,
+                           const Eigen::Matrix4d& modelview, bool lighting, bool stipple,
+                           float line_width) const
 {
   if (vertices.empty() || !program_) return;
 
@@ -135,11 +157,16 @@ void OverlayRenderer::draw(GLenum mode, const std::vector<OverlayVertex>& vertic
   enable(attributes_.color, 4, offsetof(OverlayVertex, color));
   enable(attributes_.normal, 3, offsetof(OverlayVertex, normal));
   enable(attributes_.line_start, 4, offsetof(OverlayVertex, line_start));
+  enable(attributes_.other, 4, offsetof(OverlayVertex, other));
+  enable(attributes_.corner, 2, offsetof(OverlayVertex, corner));
 
-  GL_CHECKD(glDrawArrays(mode, 0, static_cast<GLsizei>(vertices.size())));
+  ShaderUtils::setWideMode(
+    line_width > 0.0f ? ShaderUtils::WideMode::LINES : ShaderUtils::WideMode::NONE, line_width);
+  GL_CHECKD(glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size())));
+  ShaderUtils::setWideMode(ShaderUtils::WideMode::NONE);
 
-  for (const GLint location :
-       {attributes_.position, attributes_.color, attributes_.normal, attributes_.line_start}) {
+  for (const GLint location : {attributes_.position, attributes_.color, attributes_.normal,
+                               attributes_.line_start, attributes_.other, attributes_.corner}) {
     if (location >= 0) glDisableVertexAttribArray(location);
   }
   glBindBuffer(GL_ARRAY_BUFFER, 0);

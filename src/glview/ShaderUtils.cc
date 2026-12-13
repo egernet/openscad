@@ -13,12 +13,24 @@ namespace ShaderUtils {
 std::string loadShaderSource(const std::string& name)
 {
   std::string shaderPath = (PlatformUtils::resourcePath("shaders") / name).string();
-  std::ostringstream buffer;
-  const std::ifstream f(shaderPath);
-  if (f.is_open()) {
-    buffer << f.rdbuf();
-  } else {
+  std::ifstream f(shaderPath);
+  if (!f.is_open()) {
     LOG(message_group::UI_Error, "Cannot open shader source file: '%1$s'", shaderPath);
+    return {};
+  }
+  // Replace lines of the form: #include "file"
+  const std::string directive = "#include \"";
+  std::ostringstream buffer;
+  std::string line;
+  while (std::getline(f, line)) {
+    if (line.compare(0, directive.size(), directive) == 0) {
+      const auto end = line.find('"', directive.size());
+      if (end != std::string::npos) {
+        buffer << loadShaderSource(line.substr(directive.size(), end - directive.size()));
+        continue;
+      }
+    }
+    buffer << line << '\n';
   }
   return buffer.str();
 }
@@ -95,6 +107,8 @@ ShaderResource compileShaderProgram(const std::string& vs_input, const std::stri
   glBindAttribLocation(shader_prog, ATTRIB_NORMAL, "normal");
   glBindAttribLocation(shader_prog, ATTRIB_COLOR, "color");
   glBindAttribLocation(shader_prog, ATTRIB_BARYCENTRIC, "barycentric");
+  glBindAttribLocation(shader_prog, ATTRIB_OTHER, "other");
+  glBindAttribLocation(shader_prog, ATTRIB_CORNER, "corner");
   GL_CHECKD(glLinkProgram(shader_prog));
 
   GLint status;
@@ -167,6 +181,25 @@ void setLighting(bool enabled)
 bool lightingEnabled()
 {
   return lighting_enabled;
+}
+
+void setWideMode(WideMode mode, float size)
+{
+  GLint program = 0;
+  glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+  if (!program) return;
+  if (const GLint location = glGetUniformLocation(program, "wide_mode"); location >= 0) {
+    glUniform1i(location, static_cast<GLint>(mode));
+  }
+  if (mode == WideMode::NONE) return;
+  if (const GLint location = glGetUniformLocation(program, "wide_size"); location >= 0) {
+    glUniform1f(location, size);
+  }
+  if (const GLint location = glGetUniformLocation(program, "viewport_size"); location >= 0) {
+    GLint viewport[4];
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    glUniform2f(location, static_cast<GLfloat>(viewport[2]), static_cast<GLfloat>(viewport[3]));
+  }
 }
 
 void useProgram(const ShaderInfo& shaderinfo, bool showedges)

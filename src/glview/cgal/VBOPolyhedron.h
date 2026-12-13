@@ -38,6 +38,7 @@
 #include "CGAL/OGL_helper.h"
 #include "libtess2/Include/tesselator.h"
 #include "glview/ColorMap.h"
+#include "glview/LineMesh.h"
 #include "glview/VertexState.h"
 #include "glview/ShaderUtils.h"
 #include "glview/system-gl.h"
@@ -75,25 +76,22 @@ public:
 
   ~VBOPolyhedron() override = default;
 
-  void draw(Vertex_iterator v, VBOBuilder& vbo_builder) const
+  void draw(Vertex_iterator v, LineMesh& points) const
   {
     PRINTD("draw(Vertex_iterator)");
 
     CGAL::IO::Color c = getVertexColor(v);
-    vbo_builder.createVertex({Vector3d(v->x(), v->y(), v->z())}, {},
-                             Color4f(c.red(), c.green(), c.blue()), 0, 0, 1);
+    points.addPoint(Vector3d(v->x(), v->y(), v->z()), Color4f(c.red(), c.green(), c.blue()));
   }
 
-  void draw(Edge_iterator e, VBOBuilder& vbo_builder) const
+  void draw(Edge_iterator e, LineMesh& edges) const
   {
     PRINTD("draw(Edge_iterator)");
 
     const Double_point p = e->source(), q = e->target();
     const CGAL::IO::Color c = getEdgeColor(e);
-    const Color4f color(c.red(), c.green(), c.blue());
-
-    vbo_builder.createVertex({Vector3d(p.x(), p.y(), p.z())}, {}, color, 0, 0, true);
-    vbo_builder.createVertex({Vector3d(q.x(), q.y(), q.z())}, {}, color, 0, 1, true);
+    edges.addLine(Vector3d(p.x(), p.y(), p.z()), Vector3d(q.x(), q.y(), q.z()),
+                  Color4f(c.red(), c.green(), c.blue()));
   }
 
   // Tessellates a Nef halffacet (outer cycle and holes) into triangles using libtess2.
@@ -181,72 +179,10 @@ public:
   {
     PRINTD("create_polyhedron");
 
-    points_edges_container_ = std::make_unique<VertexStateContainer>();
-
-    VBOBuilder points_edges_builder(std::make_unique<VertexStateFactory>(),
-                                    *points_edges_container_.get());
-
-    points_edges_builder.addEdgeData();
-    points_edges_builder.writeEdge();
-    size_t last_size = 0;
-    size_t elements_offset = 0;
-
-    const size_t num_vertices = vertices_.size() + edges_.size() * 2;
-    points_edges_builder.allocateBuffers(num_vertices);
-
-    // Points
-    Vertex_iterator v;
-    if (points_edges_builder.useElements()) {
-      elements_offset = points_edges_builder.elementsOffset();
-      points_edges_builder.elementsMap().clear();
-    }
-
-    std::shared_ptr<VertexState> settings = std::make_shared<VertexState>();
-    settings->glBegin().emplace_back([]() { ShaderUtils::setLighting(false); });
-    settings->glBegin().emplace_back([]() {
-      GL_TRACE0("glPointSize(10.0f)");
-      GL_CHECKD(glPointSize(10.0f));
-    });
-    points_edges_container_->states().emplace_back(std::move(settings));
-
-    for (v = vertices_.begin(); v != vertices_.end(); ++v) draw(v, points_edges_builder);
-
-    GLenum elements_type = 0;
-    if (points_edges_builder.useElements())
-      elements_type = points_edges_builder.elementsData()->glType();
-    std::shared_ptr<VertexState> vs = points_edges_builder.createVertexState(
-      GL_POINTS, vertices_.size(), elements_type, points_edges_builder.writeIndex(), elements_offset);
-    points_edges_container_->states().emplace_back(std::move(vs));
-    points_edges_builder.addAttributePointers(last_size);
-
-    // Edges
-    Edge_iterator e;
-    last_size = points_edges_builder.verticesOffset();
-    elements_offset = 0;
-    if (points_edges_builder.useElements()) {
-      elements_offset = points_edges_builder.elementsOffset();
-      points_edges_builder.elementsMap().clear();
-    }
-
-    settings = std::make_shared<VertexState>();
-    settings->glBegin().emplace_back([]() { ShaderUtils::setLighting(false); });
-    settings->glBegin().emplace_back([]() {
-      GL_TRACE0("glLineWidth(5.0f)");
-      GL_CHECKD(glLineWidth(5.0f));
-    });
-    points_edges_container_->states().emplace_back(std::move(settings));
-
-    for (e = edges_.begin(); e != edges_.end(); ++e) draw(e, points_edges_builder);
-
-    elements_type = 0;
-    if (points_edges_builder.useElements())
-      elements_type = points_edges_builder.elementsData()->glType();
-    vs = points_edges_builder.createVertexState(GL_LINES, edges_.size() * 2, elements_type,
-                                                points_edges_builder.writeIndex(), elements_offset);
-    points_edges_container_->states().emplace_back(std::move(vs));
-    points_edges_builder.addAttributePointers(last_size);
-
-    points_edges_builder.createInterleavedVBOs();
+    points_mesh_ = std::make_unique<LineMesh>(LineMesh::Kind::POINTS, 10.0f);
+    for (auto v = vertices_.begin(); v != vertices_.end(); ++v) draw(v, *points_mesh_);
+    edges_mesh_ = std::make_unique<LineMesh>(LineMesh::Kind::LINES, 5.0f);
+    for (auto e = edges_.begin(); e != edges_.end(); ++e) draw(e, *edges_mesh_);
 
     // Halffacets
     halffacets_container_ = std::make_unique<VertexStateContainer>();
@@ -257,12 +193,8 @@ public:
     halffacets_builder.addSurfaceData();
     halffacets_builder.writeSurface();
 
-    settings = std::make_shared<VertexState>();
+    auto settings = std::make_shared<VertexState>();
     settings->glBegin().emplace_back([]() { ShaderUtils::setLighting(true); });
-    settings->glBegin().emplace_back([]() {
-      GL_TRACE0("glLineWidth(5.0f)");
-      GL_CHECKD(glLineWidth(5.0f));
-    });
     halffacets_container_->states().emplace_back(std::move(settings));
 
     Halffacet_iterator f;
@@ -289,27 +221,16 @@ public:
   void draw(bool showedges) const override
   {
     PRINTDB("VBO draw(showedges = %d)", showedges);
-    // grab current state to restore after
-    GLfloat current_point_size, current_line_width;
-
-    GL_CHECKD(glGetFloatv(GL_POINT_SIZE, &current_point_size));
-    GL_CHECKD(glGetFloatv(GL_LINE_WIDTH, &current_line_width));
 
     for (const auto& halffacet : halffacets_container_->states()) {
       if (halffacet) halffacet->draw();
     }
 
     if (showedges) {
-      for (const auto& point_edge : points_edges_container_->states()) {
-        if (point_edge) point_edge->draw();
-      }
+      ShaderUtils::setLighting(false);
+      points_mesh_->draw();
+      edges_mesh_->draw();
     }
-
-    // restore states
-    GL_TRACE("glPointSize(%d)", current_point_size);
-    GL_CHECKD(glPointSize(current_point_size));
-    GL_TRACE("glLineWidth(%d)", current_line_width);
-    GL_CHECKD(glLineWidth(current_line_width));
 
     PRINTD("VBO draw() end");
   }
@@ -350,6 +271,7 @@ public:
 
 protected:
   CGAL::IO::Color colors[CGALColorIndex::NUM_COLORS];
-  std::unique_ptr<VertexStateContainer> points_edges_container_;
+  std::unique_ptr<LineMesh> points_mesh_;
+  std::unique_ptr<LineMesh> edges_mesh_;
   std::unique_ptr<VertexStateContainer> halffacets_container_;
 };  // Polyhedron

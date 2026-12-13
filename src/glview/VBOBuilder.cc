@@ -476,37 +476,6 @@ void VBOBuilder::create_surface(const PolySet& ps, const Transform3d& m, const C
   addAttributePointers(last_size);
 }
 
-void VBOBuilder::create_edges(const Polygon2d& polygon, const Transform3d& m, const Color4f& color)
-{
-  const std::shared_ptr<VertexData> vertex_data = data();
-
-  if (!vertex_data) return;
-
-  auto& vertex_states = states();
-  std::unordered_map<Vector3d, Vector3d> vert_mult_map;
-
-  // Render only outlines
-  for (const Outline2d& o : polygon.outlines()) {
-    const auto last_size = verticesOffset();
-    size_t elements_offset = 0;
-    if (useElements()) {
-      elements_offset = elementsOffset();
-      elementsMap().clear();
-    }
-    for (const Vector2d& v : o.vertices) {
-      const Vector3d p0 = uniqueMultiply(vert_mult_map, Vector3d(v[0], v[1], 0.0), m);
-      createVertex({p0}, {}, color, 0, 0, o.vertices.size(), true, false);
-    }
-
-    GLenum elements_type = 0;
-    if (useElements()) elements_type = elementsData()->glType();
-    std::shared_ptr<VertexState> line_loop =
-      createVertexState(GL_LINE_LOOP, o.vertices.size(), elements_type, writeIndex(), elements_offset);
-    vertex_states.emplace_back(std::move(line_loop));
-    addAttributePointers(last_size);
-  }
-}
-
 void VBOBuilder::create_polygons(const PolySet& ps, const Transform3d& m, const Color4f& color)
 {
   assert(ps.getDimension() == 2);

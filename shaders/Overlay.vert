@@ -15,8 +15,11 @@ attribute vec4 line_start;  // first vertex of the line segment, used for stippl
 varying vec4 vColor;
 varying vec4 vLineStart;  // clip space, constant across a line segment
 
+#include "WideLines.glsl"
+
 void main(void) {
   gl_Position = projection * modelview * position;
+  if (wide_mode != 0) gl_Position = wideVertex(projection * modelview, position);
   vLineStart = projection * modelview * line_start;
   vec4 c = color;
   if (lighting) {

@@ -46,6 +46,7 @@
 #include "glview/Renderer.h"
 #include "glview/ShaderUtils.h"
 #include "glview/system-gl.h"
+#include "glview/LineMesh.h"
 #include "glview/VBOBuilder.h"
 #include "glview/VertexState.h"
 #include "utils/printutils.h"
@@ -196,41 +197,23 @@ void CGALRenderer::createPolygonEdgeStates()
   PRINTD("createPolygonStates()");
 
   VertexStateContainer& vertex_state_container = vertex_state_containers_.emplace_back();
-  VBOBuilder vbo_builder(std::make_unique<VertexStateFactory>(), vertex_state_container);
 
-  vbo_builder.addEdgeData();
-
-  size_t num_vertices = 0;
-  for (const auto& [polygon, _] : this->polygons_) {
-    num_vertices += calcNumEdgeVertices(*polygon);
-  }
-
-  vbo_builder.allocateBuffers(num_vertices);
-
-  std::shared_ptr<VertexState> edge_state = std::make_shared<VertexState>();
-  edge_state->glBegin().emplace_back([]() {
-    GL_TRACE0("glDisable(GL_DEPTH_TEST)");
-    GL_CHECKD(glDisable(GL_DEPTH_TEST));
-    GL_TRACE0("glLineWidth(2)");
-    GL_CHECKD(glLineWidth(2));
-  });
-  vertex_state_container.states().emplace_back(std::move(edge_state));
-
+  auto edges = std::make_shared<LineMesh>(LineMesh::Kind::LINES, 2.0f);
   for (const auto& [polygon, _] : this->polygons_) {
     Color4f color;
     getColorSchemeColor(ColorMode::CGAL_EDGE_2D_COLOR, color);
-    vbo_builder.writeEdge();
-    vbo_builder.create_edges(*polygon, Transform3d::Identity(), color);
+    edges->addOutlines(*polygon, color);
   }
 
-  std::shared_ptr<VertexState> end_state = std::make_shared<VertexState>();
-  end_state->glBegin().emplace_back([]() {
+  std::shared_ptr<VertexState> edge_state = std::make_shared<VertexState>();
+  edge_state->glBegin().emplace_back([edges]() {
+    GL_TRACE0("glDisable(GL_DEPTH_TEST)");
+    GL_CHECKD(glDisable(GL_DEPTH_TEST));
+    edges->draw();
     GL_TRACE0("glEnable(GL_DEPTH_TEST)");
     GL_CHECKD(glEnable(GL_DEPTH_TEST));
   });
-  vertex_state_container.states().emplace_back(std::move(end_state));
-
-  vbo_builder.createInterleavedVBOs();
+  vertex_state_container.states().emplace_back(std::move(edge_state));
 }
 
 void CGALRenderer::prepare(const ShaderUtils::ShaderInfo * /*shaderinfo*/)
@@ -258,23 +241,11 @@ void CGALRenderer::draw(bool showedges, const ShaderUtils::ShaderInfo *shaderinf
   PRINTD("draw()");
   // CGAL edges are separate line geometry, so the shader's barycentric edges are not used
   if (shaderinfo) ShaderUtils::useProgram(*shaderinfo, false);
-  // grab current state to restore after
-  GLfloat current_point_size, current_line_width;
-
-  GL_CHECKD(glGetFloatv(GL_POINT_SIZE, &current_point_size));
-  GL_CHECKD(glGetFloatv(GL_LINE_WIDTH, &current_line_width));
-
   for (const auto& container : vertex_state_containers_) {
     for (const auto& vertex_state : container.states()) {
       if (vertex_state) vertex_state->draw();
     }
   }
-
-  // restore states
-  GL_TRACE("glPointSize(%d)", current_point_size);
-  GL_CHECKD(glPointSize(current_point_size));
-  GL_TRACE("glLineWidth(%d)", current_line_width);
-  GL_CHECKD(glLineWidth(current_line_width));
 
 #ifdef ENABLE_CGAL
   for (const auto& p : this->getPolyhedrons()) {

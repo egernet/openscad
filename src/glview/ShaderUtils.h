@@ -15,6 +15,15 @@ enum AttributeLocation : GLuint {
   ATTRIB_NORMAL = 1,
   ATTRIB_COLOR = 2,
   ATTRIB_BARYCENTRIC = 3,
+  ATTRIB_OTHER = 4,   // WideLines.glsl
+  ATTRIB_CORNER = 5,  // WideLines.glsl
+};
+
+// How WideLines.glsl expands the vertices of the current draw call
+enum class WideMode : GLint {
+  NONE = 0,
+  LINES = 1,
+  POINTS = 2,
 };
 
 enum class ShaderType {
@@ -47,6 +56,10 @@ void setMatrices(GLuint program, const Eigen::Matrix4d& projection, const Eigen:
 // "lighting" uniform of the currently bound program, and of programs bound with useProgram().
 void setLighting(bool enabled);
 bool lightingEnabled();
+
+// Sets the WideLines.glsl uniforms of the current program. size is the line width or point
+// diameter in pixels.
+void setWideMode(WideMode mode, float size = 1.0f);
 
 // Binds the given program and applies the global render state (lighting) and show_edges to it.
 void useProgram(const ShaderInfo& shaderinfo, bool showedges);
